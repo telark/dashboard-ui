@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { ConfigProvider, Modal } from 'antd';
 import type { BaseModalProps } from '../../../../interfaces/layout/modal';
 import { useOpenedOnce } from '../../../../hooks/layout/useOpenedOnce';
+import { focusReturnTarget } from '../../../../utils/helpers/focusReturn';
 import {
   MODAL_CHROME,
   OVERLAY_THEME,
@@ -16,6 +18,10 @@ const { FRAME } = MODAL_CHROME;
 // A modal rendered in place sits inside its trigger, such as a clickable table row.
 const stopPropagation = (e: React.MouseEvent) => e.stopPropagation();
 
+// After React's commit, like the panels: a Tooltip around the trigger calls flushSync on focus.
+const giveFocusBack = (trigger: EventTarget | null) =>
+  queueMicrotask(() => trigger instanceof HTMLElement && trigger.focus({ preventScroll: true }));
+
 const BaseModal: React.FC<BaseModalProps> = ({
   open,
   onCancel,
@@ -29,6 +35,27 @@ const BaseModal: React.FC<BaseModalProps> = ({
   children,
 }) => {
   const opened = useOpenedOnce(open);
+  const [shown, setShown] = useState(false);
+  if (!open && shown) setShown(false);
+  // Read before antd's effects move focus in. antd's own return (off below) went to a dropdown
+  // menu's item, hidden by then, so focus fell to the page body: the modal gives it back itself.
+  const trigger = useRef<EventTarget | null>(null);
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    trigger.current = focusReturnTarget();
+    let canceled = false;
+    // antd moves focus in during React's commit, where a trigger Tooltip's blur (flushSync) is
+    // refused, so focus leaves the trigger after the commit, and only then does antd open.
+    queueMicrotask(() => {
+      // Closed or unmounted meanwhile: the blur would take focus from wherever it is now.
+      if (canceled) return;
+      (document.activeElement as HTMLElement).blur();
+      flushSync(() => setShown(true));
+    });
+    return () => {
+      canceled = true;
+    };
+  }, [open]);
 
   if (!opened) return null;
   // A modal would take the theme of whatever declares it (dark page, panel, auth page),
@@ -36,7 +63,7 @@ const BaseModal: React.FC<BaseModalProps> = ({
   return (
     <ConfigProvider theme={OVERLAY_THEME}>
       <Modal
-        open={open}
+        open={shown}
         onCancel={onCancel}
         // In antd's slot because only that slot names the dialog (aria-labelledby).
         title={
@@ -55,6 +82,8 @@ const BaseModal: React.FC<BaseModalProps> = ({
         maskTransitionName=""
         rootClassName={FRAME.ROOT_CLASS_NAME}
         destroyOnHidden
+        focusable={{ focusTriggerAfterClose: false }}
+        afterClose={() => giveFocusBack(trigger.current)}
         closable={closable}
         keyboard={closable}
         // No blur: re-blurring the page each frame held the open animation to about 15 fps.

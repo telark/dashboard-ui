@@ -189,8 +189,15 @@ const ActionButton: React.FC<ToolbarButtonProps> = ({ button, label, iconOnly, o
   const isLoading = button.loading ?? false;
   const activeBorder = DEFAULT_COLORS.TEXT_ON_SURFACE;
   const icon = button.icon && <span style={ICON_STYLE}>{button.icon}</span>;
+  const ref = React.useRef<HTMLButtonElement>(null);
+  // Chrome sends a disabled button no mouseleave, so the hover paint of one that disables itself on
+  // click would stay under the disabled label, white on white.
+  React.useLayoutEffect(() => {
+    if (look.isDisabled && ref.current) paintRest(ref.current, look, activeBorder);
+  });
   return (
     <button
+      ref={ref}
       onClick={onClick}
       disabled={look.isDisabled}
       aria-label={iconOnly ? label : undefined}
@@ -303,9 +310,9 @@ const Toolbar: React.FC<ToolbarProps> = ({ config, compact }) => {
           const node = button.dropdown ? (
             <DropdownButton key={button.key} {...props} />
           ) : (
-            // A fresh node when it disables itself on click: the hover paint would stay (Chrome sends
-            // a disabled button no mouseleave) under the disabled label, white on white.
-            <ActionButton key={`${button.key}:${isDisabled}`} {...props} />
+            // The same node when it disables itself on click: a slide-out panel it opens gives focus
+            // back to it on close.
+            <ActionButton key={button.key} {...props} />
           );
           return withTooltip(node, tooltipOf(button, iconOnly, label), button.key);
         })}

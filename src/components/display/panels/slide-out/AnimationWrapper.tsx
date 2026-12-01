@@ -5,6 +5,7 @@ import type { ThemeConfig } from 'antd';
 import type { AnimationWrapperProps, PanelFooterProps } from '../../../../interfaces/layout/panels';
 import { useScrollLock } from '../../../../hooks/panel';
 import { useMediaQuery } from '../../../../hooks/layout';
+import { focusReturnTarget } from '../../../../utils/helpers/focusReturn';
 import {
   DATE_PICKER_THEME,
   PANEL_SURFACE_CLASS,
@@ -112,14 +113,24 @@ const AnimationWrapper: React.FC<AnimationWrapperProps> = React.memo(
     useEffect(() => {
       const panel = panelRef.current;
       if (!open || !panel) return undefined;
-      const trigger = document.activeElement;
-      panel.focus({ preventScroll: true });
+      let trigger: EventTarget | null = null;
+      let canceled = false;
+      // Both moves wait for React's commit to end: they run the trigger's focus handlers, and an
+      // antd Tooltip's call flushSync, which React refuses mid-commit.
+      queueMicrotask(() => {
+        if (canceled) return;
+        trigger = focusReturnTarget();
+        panel.focus({ preventScroll: true });
+      });
       return () => {
-        const active = document.activeElement;
-        const lost = !active || active === document.body || panel.contains(active);
-        if (lost && trigger instanceof HTMLElement && trigger.isConnected) {
-          trigger.focus({ preventScroll: true });
-        }
+        canceled = true;
+        queueMicrotask(() => {
+          const active = document.activeElement;
+          const lost = !active || active === document.body || panel.contains(active);
+          if (lost && trigger instanceof HTMLElement && trigger.isConnected) {
+            trigger.focus({ preventScroll: true });
+          }
+        });
       };
     }, [open]);
 

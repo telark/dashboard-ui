@@ -1,8 +1,10 @@
 import { screen, waitFor } from '@testing-library/react';
+import type { UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { APP_ROUTES, Endpoints } from '../../../../../constants';
+import { APP_ROUTES, BUTTON_TEXTS, Endpoints } from '../../../../../constants';
 import {
   clickButton,
+  fillFields,
   mockEndpoint,
   mockPendingEndpoint,
   mockServerError,
@@ -20,7 +22,7 @@ import {
   PENDING_APPROVAL,
 } from '../../../../../test/factories/plans';
 import { detailsPage } from '../../../../../test/helpers/detailsPage';
-import { mockPlanDetails } from '../../../../../test/helpers/featureApi';
+import { mockPlanDetails, mockPlanForm } from '../../../../../test/helpers/featureApi';
 import { signIn } from '../../../../../test/helpers/session';
 import {
   DATA_VIEW_ERROR_CONSTANTS,
@@ -102,6 +104,37 @@ describe('plan details states', () => {
     );
 
     expect(await screen.findAllByText(NO_PERMISSION_CONSTANTS.LABELS.EMPTY_TITLE)).toHaveLength(2);
+  });
+});
+
+describe('plan details edit panel', () => {
+  const plan = buildPlan({
+    name: 'freeze-orders',
+    severity: 'low',
+    scope: { type: 'namespaces', applicationRefs: [], namespaces: ['payments'] },
+  });
+  const editButton = () =>
+    screen.getByRole('button', { name: new RegExp(`${L.DETAIL_PAGE.ACTIONS.EDIT}$`) });
+
+  it.each([
+    ['closed', (user: UserEvent) => clickButton(user, BUTTON_TEXTS.CLOSE)],
+    [
+      'saved',
+      async (user: UserEvent) => {
+        mockEndpoint('discovery', Endpoints.PROTECTION_PLANS.UPDATE(plan.id), { data: plan });
+        await fillFields(user, { [PPC.CREATE_PAGE.FORM.DESCRIPTION_LABEL]: 'Updated' });
+        await clickButton(user, BUTTON_TEXTS.SAVE_CHANGES);
+      },
+    ],
+  ])('gives focus back to Edit once the panel is %s', async (_how, leave) => {
+    const { user } = await openDetails(plan);
+    mockPlanForm({ plans: [plan] });
+
+    await user.click(editButton());
+    await screen.findByDisplayValue(plan.name);
+    await leave(user);
+
+    await waitFor(() => expect(editButton()).toHaveFocus());
   });
 });
 
