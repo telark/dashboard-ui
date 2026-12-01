@@ -1,5 +1,4 @@
 import React from 'react';
-import { Tooltip } from 'antd';
 import type { MenuProps } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { Icons } from '../../../../constants';
@@ -7,6 +6,7 @@ import { GROUPS_CONSTANTS as GC } from '../constants';
 import { getManageCategoriesButtonConfig } from '../../categories/config';
 import { CATEGORIES_CONSTANTS } from '../../categories/constants';
 import { categoriesPageRoute } from '../../categories/utils';
+import { manageItemLabel } from '../../shared';
 import {
   CheckSquareOutlined,
   DeleteOutlined,
@@ -57,15 +57,6 @@ interface UseGroupListConfigProps {
   hasActiveFilters: boolean;
   onClearAllFilters: () => void;
 }
-
-const manageItemLabel = (label: string, allowed: boolean, deniedTooltip: string) =>
-  allowed ? (
-    label
-  ) : (
-    <Tooltip title={deniedTooltip}>
-      <span style={{ pointerEvents: 'all' }}>{label}</span>
-    </Tooltip>
-  );
 
 const buildManageItems = (canAttachRole: boolean, canAttachMember: boolean): MenuProps['items'] => [
   {

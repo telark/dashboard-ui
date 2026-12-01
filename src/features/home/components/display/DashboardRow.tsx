@@ -2,6 +2,7 @@ import React, { memo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DEFAULT_COLORS, TIME_FORMATS, FONT_WEIGHT, MOTION } from '../../../../constants';
 import TimeAgo from '../../../../components/display/time/TimeAgo';
+import ClickTargetButton from '../../../../components/display/buttons/ClickTargetButton';
 import {
   HOME_DASHBOARD_LAYOUT as L,
   HOME_DASHBOARD_STYLES as S,
@@ -15,6 +16,18 @@ interface DashboardRowProps extends Omit<DashboardRowItem, 'key'> {
   inline?: boolean;
 }
 
+// The meta text and the time, joined, or nothing when the row has neither.
+const rowDetails = (meta: DashboardRowProps['meta'], time: DashboardRowProps['time']) => {
+  if (!meta && !time) return null;
+  return (
+    <>
+      {meta}
+      {meta && time ? T.META_SEPARATOR : null}
+      {time ? <TimeAgo date={time} formatString={TIME_FORMATS.DATE_TIME} /> : null}
+    </>
+  );
+};
+
 const DashboardRow: React.FC<DashboardRowProps> = memo(
   ({ dotColor, title, meta, time, to, inline = false }) => {
     const navigate = useNavigate();
@@ -23,30 +36,17 @@ const DashboardRow: React.FC<DashboardRowProps> = memo(
     const open = () => {
       if (to) navigate(to);
     };
-    const details =
-      meta || time ? (
-        <>
-          {meta}
-          {meta && time ? T.META_SEPARATOR : null}
-          {time ? <TimeAgo date={time} formatString={TIME_FORMATS.DATE_TIME} /> : null}
-        </>
-      ) : null;
+    const details = rowDetails(meta, time);
 
     return (
       <div
-        role={interactive ? 'button' : undefined}
-        tabIndex={interactive ? 0 : undefined}
+        role="none"
         onClick={open}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            open();
-          }
-        }}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         // 120ms: the row's hover fade sits below FAST_MS.
         style={{
+          position: 'relative',
           display: 'flex',
           alignItems: 'center',
           gap: L.BOX_ICON_GAP_PX,
@@ -59,6 +59,7 @@ const DashboardRow: React.FC<DashboardRowProps> = memo(
           transition: `background 120ms ${MOTION.EASE}`,
         }}
       >
+        {interactive ? <ClickTargetButton label={title} borderRadius={L.ROW_RADIUS_PX} /> : null}
         {/* As wide as the header icon, so the dot sits under it and the text under the title. */}
         <span
           style={{ display: 'inline-flex', justifyContent: 'center', width: L.BOX_ICON_SIZE_PX }}

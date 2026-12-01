@@ -1,5 +1,4 @@
 import React from 'react';
-import { Tooltip } from 'antd';
 import {
   CheckSquareOutlined,
   DeleteOutlined,
@@ -10,6 +9,7 @@ import {
 import type { MenuProps } from 'antd';
 import { USERS_CONSTANTS as UC } from '../constants';
 import { Icons } from '../../../../constants';
+import { manageItemLabel } from '../../shared';
 import type {
   FilterChip,
   ListToolbarProps,
@@ -50,15 +50,6 @@ interface UseUserListConfigProps {
   hasActiveFilters: boolean;
   onClearAllFilters: () => void;
 }
-
-const manageItemLabel = (label: string, allowed: boolean, deniedTooltip: string) =>
-  allowed ? (
-    label
-  ) : (
-    <Tooltip title={deniedTooltip}>
-      <span style={{ pointerEvents: 'all' }}>{label}</span>
-    </Tooltip>
-  );
 
 const buildManageItems = (canManageRole: boolean, canManageGroup: boolean): MenuProps['items'] => [
   {

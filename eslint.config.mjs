@@ -50,6 +50,8 @@ export default [
       'react/prop-types': 'off',
       '@typescript-eslint/no-explicit-any': 'warn',
       'no-console': 'error',
+      // SonarCloud S3358.
+      'no-nested-ternary': 'error',
       'prettier/prettier': 'warn',
     },
   },
@@ -61,12 +63,12 @@ export default [
       'no-restricted-syntax': [
         'error',
         {
-          selector: 'Literal[value=/#[0-9a-fA-F]{3,8}\\b|\\brgba?\\(|\\bhsla?\\(/]',
+          selector: String.raw`Literal[value=/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/]`,
           message:
             'Use a DEFAULT_COLORS token (src/constants/shared/colors.ts) instead of a color literal.',
         },
         {
-          selector: 'TemplateElement[value.raw=/#[0-9a-fA-F]{3,8}\\b|\\brgba?\\(|\\bhsla?\\(/]',
+          selector: String.raw`TemplateElement[value.raw=/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/]`,
           message:
             'Use a DEFAULT_COLORS token (src/constants/shared/colors.ts) instead of a color literal.',
         },

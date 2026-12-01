@@ -49,12 +49,16 @@ const UserGroupSelectList: React.FC<UserGroupSelectListProps> = ({
     [form, allGroups, groups, currentSelectedGroups],
   );
 
-  if (loading) {
-    return <div style={AMC.LIST.EMPTY_STATE}>{UC.LABELS.MESSAGES.LOADING_GROUPS}</div>;
-  }
-
-  if (!groups || groups.length === 0) {
-    return <div style={AMC.LIST.EMPTY_STATE}>{UC.LABELS.MESSAGES.NO_GROUPS_AVAILABLE}</div>;
+  if (loading || !groups?.length) {
+    // The field stays registered without options to show, or a save would send an empty list.
+    return (
+      <>
+        <Form.Item name="groupRefs" noStyle />
+        <div style={AMC.LIST.EMPTY_STATE}>
+          {loading ? UC.LABELS.MESSAGES.LOADING_GROUPS : UC.LABELS.MESSAGES.NO_GROUPS_AVAILABLE}
+        </div>
+      </>
+    );
   }
 
   const visibleSelectedGroups = currentSelectedGroups.filter((gId) =>

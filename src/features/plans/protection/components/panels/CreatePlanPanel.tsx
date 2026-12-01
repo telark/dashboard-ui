@@ -21,6 +21,7 @@ import { usePlanFormData } from '../../hooks/usePlanFormData';
 import { usePlanNameCheck } from '../../hooks/usePlanNameCheck';
 import { usePlanActions } from '../../hooks/usePlanActions';
 import { usePlanFormState } from '../../hooks/usePlanFormState';
+import { usePlanPolicies } from '../../hooks/usePlanPolicies';
 import {
   DEFAULT_FORM_VALUES,
   buildPreparePayload,
@@ -53,7 +54,7 @@ const INITIAL_POLICIES: PolicyEntry[] = [];
 
 const CreatePlanPanel: React.FC<CreatePlanPanelProps> = ({ open, onClose, form }) => {
   const [expanded, setExpanded] = useState(false);
-  const [policies, setPolicies] = useState<PolicyEntry[]>(() => INITIAL_POLICIES);
+  const { policies, setPolicies, handlePolicyParamChange } = usePlanPolicies(INITIAL_POLICIES);
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
   const data = usePlanFormData(open);
   const { nameValidator, nameInvalid } = usePlanNameCheck(form, open);
@@ -62,7 +63,7 @@ const CreatePlanPanel: React.FC<CreatePlanPanelProps> = ({ open, onClose, form }
     setAttemptedSubmit(false);
     setPolicies(INITIAL_POLICIES);
     onClose();
-  }, [onClose]);
+  }, [onClose, setPolicies]);
   const { submitting, handleCreate } = usePlanActions();
 
   const initialValues = useMemo<FormValues>(
@@ -78,12 +79,6 @@ const CreatePlanPanel: React.FC<CreatePlanPanelProps> = ({ open, onClose, form }
     policies,
     enabled: open,
   });
-
-  const handlePolicyParamChange = useCallback((index: number, key: string, values: string[]) => {
-    setPolicies((prev) =>
-      prev.map((p, i) => (i === index ? { ...p, params: { ...p.params, [key]: values } } : p)),
-    );
-  }, []);
 
   const handleFinish = useCallback(
     async (values: FormValues) => {

@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Endpoints } from '../../../../constants';
+import { Endpoints, SLIDE_OUT } from '../../../../constants';
 import { clickButton, mockEndpoint, permissionsSeed, type StoreSeed } from '../../../../test';
 import {
   buildApplication,
@@ -43,6 +43,17 @@ describe('manage snapshots panel', () => {
 
     const generations = await screen.findAllByText(new RegExp(String.raw`^${UI.GENERATION} \d+$`));
     expect(generations[0]).toHaveTextContent(`${UI.GENERATION} ${NEWER.generation}`);
+  });
+
+  it('widens and narrows again from its header', async () => {
+    const { user } = renderPanel();
+
+    await clickButton(user, SLIDE_OUT.EXPAND_TOOLTIP);
+    await clickButton(user, SLIDE_OUT.COLLAPSE_TOOLTIP);
+
+    expect(
+      await screen.findByRole('button', { name: SLIDE_OUT.EXPAND_TOOLTIP }),
+    ).toBeInTheDocument();
   });
 
   it('shows an empty state with nothing to list', async () => {
@@ -116,6 +127,18 @@ describe('manage snapshots panel', () => {
       await selectBoth(user);
 
       expect(await screen.findByText(title)).toBeInTheDocument();
+    });
+
+    it('shows a changed list as its JSON on both sides', async () => {
+      const withPorts = (ports: number[]) => ({ ...deployment(2), spec: { replicas: 2, ports } });
+      mockEndpoint('exporter', Endpoints.SNAPSHOTS.GET_MANIFEST(OLDER.id), withPorts([80]));
+      mockEndpoint('exporter', Endpoints.SNAPSHOTS.GET_MANIFEST(NEWER.id), withPorts([80, 443]));
+      const { user } = renderPanel();
+
+      await selectBoth(user);
+
+      expect(await screen.findByText('[80,443]')).toBeInTheDocument();
+      expect(screen.getByText('[80]')).toBeInTheDocument();
     });
 
     it('does not offer compare with a single snapshot', async () => {

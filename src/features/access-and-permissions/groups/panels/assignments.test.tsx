@@ -2,15 +2,15 @@ import type React from 'react';
 import { screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { Endpoints } from '../../../../constants';
-import { mockEmptyLists, permissionsSeed, mockList, renderApp } from '../../../../test';
+import { mockEmptyLists, permissionsSeed, renderApp, type StoreSeed } from '../../../../test';
 import {
+  ROLE_PANEL_CASES,
   describeAssignmentPanel,
+  mockOptions,
   renderAssignmentPanel,
 } from '../../../../test/contracts/assignmentPanel';
 import { buildGroup } from '../../../../test/factories/groups';
-import { buildRole } from '../../../../test/factories/roles';
 import { buildUser } from '../../../../test/factories/users';
-import { CapitalizeFirstLetter } from '../../../../utils/helpers/format';
 import type { Role } from '../../roles/models';
 import type { User } from '../../users/models';
 import { GROUPS_CONSTANTS as GC } from '../constants';
@@ -25,19 +25,19 @@ const renderAttachPanel = (
   field: 'roleRefs' | 'userRefs',
   freshIds: string[] | undefined,
   panel: (onClose: () => void) => React.ReactElement,
+  seed: StoreSeed = permissionsSeed(),
 ) =>
   renderAssignmentPanel(
     { get: Endpoints.GROUPS.GET_BY_ID(group.id), patch: Endpoints.GROUPS.PATCH_BY_ID(group.id) },
     group,
     { field, freshIds },
     panel,
-    { ...permissionsSeed(), groups: { groups: [group], loaded: true } },
+    { ...seed, groups: { groups: [group], loaded: true } },
   );
 
 describeAssignmentPanel<Role>({
+  ...ROLE_PANEL_CASES,
   feature: 'group roles',
-  build: () => buildRole({ scopesAndPermissions: [{ scope: 'groups', level: 'ReadOnly' }] }),
-  itemName: (role) => CapitalizeFirstLetter(role.name),
   field: 'roleRefs',
   submit: L.PANELS.ATTACH_ROLES.SUBMIT_BUTTON,
   assignedToggle: L.PANELS.ATTACH_ROLES.SHOW_ASSIGNED_BUTTON,
@@ -47,13 +47,17 @@ describeAssignmentPanel<Role>({
   removeConfirm: L.ACTIONS.DEASSIGN_ROLE_MODAL_CONFIRM,
   saveFailed: L.MESSAGES.UPDATE_FAILED,
   removedToast: (role) => L.MESSAGES.ROLE_DEASSIGNED(role.name),
-  render: ({ assigned, available, freshIds }) => {
+  render: ({ assigned, available, freshIds, seed, optionsPending }) => {
     const group = buildGroup({ roleRefs: assigned.map((role) => role.id) });
     mockEmptyLists('exporter', [Endpoints.CATEGORIES.GET_BY_SCOPE('roles')]);
-    mockList('exporter', Endpoints.ROLES.GET_ALL, available);
-    return renderAttachPanel(group, 'roleRefs', freshIds, (onClose) => (
-      <AttachRolePanel open onClose={onClose} group={group} />
-    ));
+    mockOptions(Endpoints.ROLES.GET_ALL, available, optionsPending);
+    return renderAttachPanel(
+      group,
+      'roleRefs',
+      freshIds,
+      (onClose) => <AttachRolePanel open onClose={onClose} group={group} />,
+      seed,
+    );
   },
 });
 
@@ -70,10 +74,11 @@ describeAssignmentPanel<User>({
   removeConfirm: L.ACTIONS.DEASSIGN_MEMBER_MODAL_CONFIRM,
   saveFailed: L.MESSAGES.UPDATE_FAILED,
   removedToast: (user) => L.MESSAGES.MEMBER_DEASSIGNED(user.username),
-  render: ({ assigned, available, freshIds }) => {
+  loadingOptions: L.MESSAGES.LOADING_MEMBERS,
+  render: ({ assigned, available, freshIds, optionsPending }) => {
     const group = buildGroup({ userRefs: assigned.map((user) => user.id) });
     mockEmptyLists('exporter', [Endpoints.ROLES.GET_ALL]);
-    mockList('exporter', Endpoints.USERS.GET_ALL, available);
+    mockOptions(Endpoints.USERS.GET_ALL, available, optionsPending);
     return renderAttachPanel(group, 'userRefs', freshIds, (onClose) => (
       <AttachMemberPanel open onClose={onClose} group={group} />
     ));

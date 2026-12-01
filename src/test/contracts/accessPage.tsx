@@ -34,7 +34,7 @@ export const findRow = async (text: string | RegExp): Promise<HTMLElement> => {
 };
 
 /** The open confirmation, once its title shows. */
-const findConfirmDialog = (title: string): Promise<HTMLElement> =>
+export const findConfirmDialog = (title: string): Promise<HTMLElement> =>
   waitFor(() => {
     const dialog = Array.from(document.querySelectorAll<HTMLElement>('.ant-modal')).find((modal) =>
       within(modal).queryByText(title),

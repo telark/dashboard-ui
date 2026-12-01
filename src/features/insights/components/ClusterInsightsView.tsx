@@ -33,6 +33,7 @@ import TimeAgo from '../../../components/display/time/TimeAgo';
 import { useElementWidth } from '../../../hooks/layout';
 import { useSortState } from '../../../utils/layout/sort';
 import type { PageLayoutConfig } from '../../../interfaces/layout/page';
+import type { ToolbarButtonConfig } from '../../../interfaces/layout/toolbar';
 import { CATEGORIES_CONSTANTS as CC } from '../../access-and-permissions/categories/constants';
 import { useCategories } from '../../access-and-permissions/categories/hooks';
 import { ACTION_PERMISSIONS, usePermission } from '../../auth/hooks/permissions/permissionEngine';
@@ -65,6 +66,7 @@ import {
 } from './InsightsTable';
 import SeverityPills, { type SeverityPill } from './SeverityPills';
 import type {
+  ClusterInsightsPage,
   ClusterInsightsQuery,
   InsightCategory,
   InsightGroup,
@@ -168,6 +170,31 @@ interface PendingTriage {
   until: number;
 }
 
+// A row with a triage still settling shows it as applied, or leaves the list when the filter hides it.
+const withPendingTriage = (
+  r: InsightRow,
+  pending: PendingTriage | undefined,
+  receivedAt: number,
+  filter: string | undefined,
+): InsightRow[] => {
+  if (!pending || receivedAt >= pending.until) return [r];
+  const { state } = pending;
+  if ((r.triage?.state ?? null) === state) return [r];
+  if (!triageShown(filter, state)) return [];
+  const triage = state ? { state, by: r.triage?.by ?? '', at: r.triage?.at ?? '' } : undefined;
+  return [{ ...r, triage }];
+};
+
+// Counts are unknown until a page arrives.
+const severityCountsOf = (
+  facet: Partial<Record<(typeof SEVERITIES)[number], number>> | undefined,
+): Record<SeverityPill, number | undefined> => ({
+  all: facet ? SEVERITIES.reduce((sum, s) => sum + (facet[s] ?? 0), 0) : undefined,
+  critical: facet ? (facet.critical ?? 0) : undefined,
+  warning: facet ? (facet.warning ?? 0) : undefined,
+  info: facet ? (facet.info ?? 0) : undefined,
+});
+
 // The triage filter as the server applies it; no filter hides dismissed.
 const triageShown = (filter: string | undefined, state: TriageState | null): boolean => {
   if (filter === 'all') return true;
@@ -270,6 +297,64 @@ const EmptyInsights: React.FC<{
   );
 };
 
+// The tabs, and how much of a capped list the page shows.
+const TabsRow: React.FC<{
+  tabs: React.ReactNode;
+  page: ClusterInsightsPage | null;
+  rowRef: (element: HTMLDivElement | null) => void;
+}> = ({ tabs, page, rowRef }) => (
+  <div
+    ref={rowRef}
+    style={{
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: SPACING.MD,
+    }}
+  >
+    {tabs}
+    {page && page.total > page.items.length ? (
+      <span style={mutedStyle}>
+        {P.CAPPED.replace('{shown}', String(page.items.length)).replace(
+          '{total}',
+          String(page.total),
+        )}
+      </span>
+    ) : null}
+  </div>
+);
+
+// A valid ?app= shows as a removable chip, and the toolbar compacts sooner to leave it room.
+const appFilterToolbar = (appFilter: string) =>
+  validApp(appFilter)
+    ? {
+        compactWidth: CLUSTER_INSIGHTS.TOOLBAR_COMPACT_WIDTH_APP,
+        filterChips: [
+          {
+            key: CLUSTER_INSIGHTS.APP_PARAM,
+            value: appFilter,
+            label: `${P.APP_CHIP}: ${appFilter}`,
+          },
+        ],
+      }
+    : { compactWidth: CLUSTER_INSIGHTS.TOOLBAR_COMPACT_WIDTH, filterChips: [] };
+
+const selectButton = (
+  bulkMode: boolean,
+  canBulk: boolean,
+  onClick: () => void,
+): ToolbarButtonConfig => ({
+  key: 'select',
+  label: bulkMode ? P.SELECT_ACTIVE : P.SELECT,
+  icon: <CheckSquareOutlined />,
+  variant: 'ghost',
+  iconOnly: !bulkMode,
+  active: bulkMode,
+  disabled: !canBulk,
+  tooltip: canBulk ? undefined : P.BULK_NOT_ALLOWED,
+  onClick,
+});
+
 interface Props {
   tab: InsightsTab;
   // Hidden tabs stay mounted but ignore ?insight= and the panel keys.
@@ -304,7 +389,7 @@ const ClusterInsightsView: React.FC<Props> = memo(({ tab, active, tabs, appNote,
   const [pageSize, setPageSize] = useState<number>(CLUSTER_INSIGHTS.PAGE_SIZE);
   const [groupBy, setGroupBy] = useState<InsightGroupBy>(loadGroupBy);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
-  const [bulkRequested, setBulkMode] = useState(false);
+  const [bulkRequested, setBulkRequested] = useState(false);
   // Permissions are polled: a demotion mid-selection hides the bulk UI too.
   const bulkMode = bulkRequested && canBulk;
   const [selectedKeys, setSelectedKeys] = useState<React.Key[]>([]);
@@ -353,15 +438,9 @@ const ClusterInsightsView: React.FC<Props> = memo(({ tab, active, tabs, appNote,
   const items = useMemo(() => {
     const rows = page?.items ?? [];
     if (triaged.size === 0) return rows;
-    return rows.flatMap((r) => {
-      const pending = triaged.get(insightRowKey(r));
-      if (!pending || receivedAt >= pending.until) return [r];
-      const { state } = pending;
-      if ((r.triage?.state ?? null) === state) return [r];
-      if (!triageShown(query.triage, state)) return [];
-      const triage = state ? { state, by: r.triage?.by ?? '', at: r.triage?.at ?? '' } : undefined;
-      return [{ ...r, triage }];
-    });
+    return rows.flatMap((r) =>
+      withPendingTriage(r, triaged.get(insightRowKey(r)), receivedAt, query.triage),
+    );
   }, [page, receivedAt, triaged, query.triage]);
   const markTriaged = useCallback((keys: string[], action: TriageAction) => {
     const now = Date.now();
@@ -467,11 +546,21 @@ const ClusterInsightsView: React.FC<Props> = memo(({ tab, active, tabs, appNote,
         visible: visibleColumns,
         environmentNames,
         activeSortKey: sortKey ?? '',
+        sortOrder,
         onSort,
         renderGroup,
         phoneWidth,
       }),
-    [category, visibleColumns, environmentNames, sortKey, onSort, renderGroup, phoneWidth],
+    [
+      category,
+      visibleColumns,
+      environmentNames,
+      sortKey,
+      sortOrder,
+      onSort,
+      renderGroup,
+      phoneWidth,
+    ],
   );
 
   // Panel target: the row on screen, or a location learned from a lookup or another finding.
@@ -600,7 +689,8 @@ const ClusterInsightsView: React.FC<Props> = memo(({ tab, active, tabs, appNote,
       const skipped = selectedRows.length - eligible.length;
       if (skipped) parts.push(P.BULK_SKIPPED.replace('{skipped}', String(skipped)));
       if (failed) parts.push(P.BULK_FAILED.replace('{failed}', String(failed)));
-      void (failed ? message.warning(parts.join(' · ')) : message.success(parts.join(' · ')));
+      if (failed) message.warning(parts.join(' · '));
+      else message.success(parts.join(' · '));
       setSelectedKeys([]);
       changed();
     },
@@ -657,13 +747,15 @@ const ClusterInsightsView: React.FC<Props> = memo(({ tab, active, tabs, appNote,
   }, [category, namespaces, environments]);
 
   const activeSeverity = activePill(list(filters[K.SEVERITY]) ?? []);
-  const facet = page?.counts.severityFacet ?? page?.counts.bySeverity;
-  const severityCounts: Record<SeverityPill, number | undefined> = {
-    all: facet ? SEVERITIES.reduce((sum, s) => sum + (facet[s] ?? 0), 0) : undefined,
-    critical: facet ? (facet.critical ?? 0) : undefined,
-    warning: facet ? (facet.warning ?? 0) : undefined,
-    info: facet ? (facet.info ?? 0) : undefined,
-  };
+  const severityCounts = severityCountsOf(page?.counts.severityFacet ?? page?.counts.bySeverity);
+  const renderQuickFilter = (compact: boolean) => (
+    <SeverityPills
+      active={activeSeverity}
+      counts={severityCounts}
+      compact={compact}
+      onChange={(pill) => applyFilters({ ...filters, [K.SEVERITY]: pill === 'all' ? [] : [pill] })}
+    />
+  );
 
   const total = items.length;
   const filtered = hasFilters(filters, q) || validApp(appFilter);
@@ -698,43 +790,12 @@ const ClusterInsightsView: React.FC<Props> = memo(({ tab, active, tabs, appNote,
   const config: PageLayoutConfig<InsightListItem> = {
     title: P.TITLE,
     subtitle: P.SUBTITLE,
-    tabs: (
-      <div
-        ref={ref}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: SPACING.MD,
-        }}
-      >
-        {tabs}
-        {page && page.total > page.items.length ? (
-          <span style={mutedStyle}>
-            {P.CAPPED.replace('{shown}', String(page.items.length)).replace(
-              '{total}',
-              String(page.total),
-            )}
-          </span>
-        ) : null}
-      </div>
-    ),
+    tabs: <TabsRow tabs={tabs} page={page} rowRef={ref} />,
     listToolbar: {
       totalCount: page ? total : undefined,
       countSuffix: category === 'incident' ? P.INCIDENTS_SUFFIX : P.RECOMMENDATIONS_SUFFIX,
-      compactWidth: validApp(appFilter)
-        ? CLUSTER_INSIGHTS.TOOLBAR_COMPACT_WIDTH_APP
-        : CLUSTER_INSIGHTS.TOOLBAR_COMPACT_WIDTH,
+      ...appFilterToolbar(appFilter),
       onOpenFilters: () => setFilterPanelOpen(true),
-      filterChips: validApp(appFilter)
-        ? [
-            {
-              key: CLUSTER_INSIGHTS.APP_PARAM,
-              value: appFilter,
-              label: `${P.APP_CHIP}: ${appFilter}`,
-            },
-          ]
-        : [],
       filterNote: appNote,
       onRemoveFilterChip: () => {
         setParam(CLUSTER_INSIGHTS.APP_PARAM, null);
@@ -781,16 +842,7 @@ const ClusterInsightsView: React.FC<Props> = memo(({ tab, active, tabs, appNote,
           },
         ],
       },
-      quickFilter: (compact) => (
-        <SeverityPills
-          active={activeSeverity}
-          counts={severityCounts}
-          compact={compact}
-          onChange={(pill) =>
-            applyFilters({ ...filters, [K.SEVERITY]: pill === 'all' ? [] : [pill] })
-          }
-        />
-      ),
+      quickFilter: renderQuickFilter,
       toolbars: [
         {
           search: {
@@ -823,20 +875,10 @@ const ClusterInsightsView: React.FC<Props> = memo(({ tab, active, tabs, appNote,
                 },
               },
             },
-            {
-              key: 'select',
-              label: bulkMode ? P.SELECT_ACTIVE : P.SELECT,
-              icon: <CheckSquareOutlined />,
-              variant: 'ghost',
-              iconOnly: !bulkMode,
-              active: bulkMode,
-              disabled: !canBulk,
-              tooltip: canBulk ? undefined : P.BULK_NOT_ALLOWED,
-              onClick: () => {
-                setBulkMode((on) => !on);
-                setSelectedKeys([]);
-              },
-            },
+            selectButton(bulkMode, canBulk, () => {
+              setBulkRequested((on) => !on);
+              setSelectedKeys([]);
+            }),
             {
               key: 'refresh',
               label: P.REFRESH,

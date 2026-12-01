@@ -55,4 +55,12 @@ export const permissionsSeed = (
   },
 });
 
+/** An Owner on every scope but `scope`, where the user holds nothing. */
+export const seedWithoutScope = (scope: string): StoreSeed => {
+  const seed = permissionsSeed();
+  const scopeIndex = { ...seed.permissions?.scopeIndex };
+  delete scopeIndex[scope];
+  return { ...seed, permissions: { ...seed.permissions, scopeIndex } };
+};
+
 export { store };

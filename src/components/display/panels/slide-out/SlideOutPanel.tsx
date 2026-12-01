@@ -55,7 +55,8 @@ const SlideOutPanel: React.FC<SlideOutPanelProps> = React.memo(
       <Form
         form={form}
         layout="vertical"
-        onFinish={handleFinish}
+        // Enter in a form's only text field submits it without the button, so Save off is checked here.
+        onFinish={disabled ? undefined : handleFinish}
         initialValues={initialValues}
         onValuesChange={onValuesChange}
         onFieldsChange={onFieldsChange}

@@ -53,6 +53,8 @@ const SearchInput: React.FC<SearchInputProps> = ({
         onChange={(e) => onChange(guard.normalize(e.target.value))}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
+            // A form's only text field submits it on Enter, which saved a panel with Save off.
+            e.preventDefault();
             onSubmit?.();
           }
         }}

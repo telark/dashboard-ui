@@ -79,7 +79,8 @@ describe('notification bell', () => {
       'STRONG',
     );
     expect(screen.getAllByRole('button', { name: T.MARK_READ })).toHaveLength(1);
-    expect(screen.getAllByRole('img', { name: T.UNREAD })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: T.UNREAD_LABEL(unread.title) })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: read.title })).toBeInTheDocument();
   });
 
   /** One unread notification in the open panel, with its mark-as-read answered. */
@@ -130,7 +131,8 @@ describe('notification bell', () => {
   });
 
   it('marks everything as read', async () => {
-    const { user, openPanel } = setup([buildNotification(), buildNotification()]);
+    const items = [buildNotification(), buildNotification()];
+    const { user, openPanel } = setup(items);
     const marked = mockEmptyEndpoint('exporter', Endpoints.NOTIFICATIONS.MARK_ALL_READ);
     await openPanel();
 
@@ -138,7 +140,9 @@ describe('notification bell', () => {
 
     await waitFor(() => expect(marked.calls).toHaveLength(1));
     await waitFor(() =>
-      expect(screen.queryByRole('img', { name: T.UNREAD })).not.toBeInTheDocument(),
+      items.forEach((item) =>
+        expect(screen.getByRole('button', { name: item.title })).toBeInTheDocument(),
+      ),
     );
     expect(screen.getByRole('button', { name: T.MARK_ALL_READ })).toBeDisabled();
   });
@@ -156,7 +160,9 @@ describe('notification bell', () => {
 
     await clickAction(user, button);
 
-    await waitFor(() => expect(screen.getAllByRole('img', { name: T.UNREAD })).toHaveLength(1));
+    expect(
+      await screen.findByRole('button', { name: T.UNREAD_LABEL(item.title) }),
+    ).toBeInTheDocument();
     expect(await screen.findByText('kept')).toBeInTheDocument();
   });
 
@@ -173,14 +179,18 @@ describe('notification bell', () => {
     await waitFor(() => expect(currentLocation()).toBe(APP_ROUTES.PASSKEYS));
   });
 
-  it('marks an unread notification read when it is opened with the keyboard', async () => {
-    const { item, user, marked } = await openUnread();
+  it.each(['{Enter}', ' '])(
+    'marks an unread notification read when it is opened with %j',
+    async (key) => {
+      const { item, user, marked } = await openUnread();
 
-    screen.getByRole('button', { name: new RegExp(item.title) }).focus();
-    await user.keyboard('{Enter}');
+      screen.getByRole('button', { name: T.UNREAD_LABEL(item.title) }).focus();
+      await user.keyboard(key);
 
-    await waitFor(() => expect(marked.calls).toHaveLength(1));
-  });
+      await waitFor(() => expect(marked.calls).toHaveLength(1));
+      await waitFor(() => expect(screen.queryByText(item.title)).not.toBeInTheDocument());
+    },
+  );
 
   it('closes on Escape', async () => {
     const { user, openPanel } = setup([]);
@@ -189,6 +199,17 @@ describe('notification bell', () => {
     await user.keyboard('{Escape}');
 
     await waitFor(() => expect(screen.queryByText(T.EMPTY_TITLE)).not.toBeInTheDocument());
+  });
+
+  it('closes on Escape from a row action', async () => {
+    const item = buildNotification();
+    const { user, openPanel } = setup([item]);
+    await openPanel();
+
+    screen.getByRole('button', { name: T.DELETE }).focus();
+    await user.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.queryByText(item.title)).not.toBeInTheDocument());
   });
 });
 

@@ -38,8 +38,9 @@ import {
   pullAnalyzerModel,
   useAnalyzerRuntime,
   validateAnalyzerModel,
+  type AnalyzerRuntime,
+  type ValidateModelResponse,
 } from '../../../insights';
-import type { ValidateModelResponse } from '../../../insights';
 import { SETTINGS_CONSTANTS } from '../../constants';
 import { INSIGHTS_GOVERNANCE_CONSTANTS as C } from './constants';
 
@@ -77,6 +78,145 @@ const validateErrorData = (error: unknown): ValidateError | undefined =>
     ? error.response?.data?.data
     : undefined;
 
+type ModelOption = (typeof C.MODELS.OPTIONS)[number];
+
+const aiFormChanged = (form: AiForm, initial: AiForm | null): boolean =>
+  initial !== null &&
+  (form.enabled !== initial.enabled ||
+    form.model !== initial.model ||
+    form.autoAnalyze !== initial.autoAnalyze);
+
+// Ollama reports each layer from 0 and its last steps without totals: the bar only moves forward.
+// Adjusted while rendering (React's derived-state pattern), so no effect re-renders the section.
+const usePullProgress = (runtime: AnalyzerRuntime | null) => {
+  const [peak, setPeak] = useState({ model: '', percent: 0 });
+  const pull = runtime?.state === 'pulling' ? runtime.pull : undefined;
+  const layerPercent = pull && pull.total > 0 ? Math.floor((pull.completed * 100) / pull.total) : 0;
+  if (pull && (pull.model !== peak.model || layerPercent > peak.percent)) {
+    const base = pull.model === peak.model ? peak.percent : 0;
+    setPeak({ model: pull.model, percent: Math.max(base, layerPercent) });
+  }
+  return { pull, pullPercent: pull?.model === peak.model ? peak.percent : layerPercent };
+};
+
+const RuntimeStatus: React.FC<{ runtime: AnalyzerRuntime | null }> = ({ runtime }) => {
+  const runtimeState = runtime?.state ?? 'unreachable';
+  const unreachable = runtimeState === 'unreachable';
+  const stateColor =
+    runtimeState === 'ready' ? DEFAULT_COLORS.SUCCESS_TEXT : DEFAULT_COLORS.WARNING_TEXT;
+  return (
+    <>
+      {unreachable ? (
+        // Red can't be text on the dark page: the icon carries it.
+        <CloseCircleFilled
+          aria-hidden
+          style={{ color: DEFAULT_COLORS.DANGER, marginRight: SPACING.S6 }}
+        />
+      ) : null}
+      <span
+        style={{
+          fontWeight: FONT_WEIGHT.BOLD,
+          color: unreachable ? DEFAULT_COLORS.TEXT_PRIMARY : stateColor,
+        }}
+      >
+        {C.LABELS.RUNTIME_STATE_LABELS[runtimeState]}
+      </span>
+      {runtime?.reason ? (
+        <span style={{ color: DEFAULT_COLORS.TEXT_MUTED }}> {runtime.reason}</span>
+      ) : null}
+    </>
+  );
+};
+
+const runtimeDetailsOf = (runtime: AnalyzerRuntime | null, isLoading: boolean): SettingsDetail[] =>
+  isLoading
+    ? []
+    : [
+        { label: C.LABELS.RUNTIME_STATUS_TITLE, value: <RuntimeStatus runtime={runtime} /> },
+        ...(runtime
+          ? [
+              { label: C.LABELS.ACTIVE_MODEL_LABEL, value: runtime.model },
+              { label: C.LABELS.RUNTIME_MODE_TITLE, value: C.LABELS.MODE_LABELS[runtime.mode] },
+            ]
+          : []),
+      ];
+
+const modelDetailsOf = (selectedInfo: ModelOption | undefined): SettingsDetail[] =>
+  selectedInfo
+    ? [
+        { label: C.LABELS.MODEL_DOWNLOAD_LABEL, value: selectedInfo.size },
+        { label: C.LABELS.MODEL_NEEDS_LABEL, value: selectedInfo.needs },
+        { label: C.LABELS.MODEL_LICENSE_LABEL, value: selectedInfo.license },
+        {
+          label: C.LABELS.MODEL_SOURCE_LABEL,
+          value: (
+            <a href={selectedInfo.source} target="_blank" rel="noreferrer">
+              {selectedInfo.source.replace('https://', '')}
+            </a>
+          ),
+        },
+      ]
+    : [];
+
+interface RuntimeNotesProps {
+  absent: boolean;
+  isLoading: boolean;
+  check: ModelCheck | null;
+  researchLicensed: boolean;
+  pull: AnalyzerRuntime['pull'];
+  pullPercent: number;
+  modelMissing: boolean;
+  airGapped: boolean;
+  onCopyHelmCommand: () => void;
+}
+
+// What the runtime and the last check need the admin to know, under the details.
+const RuntimeNotes: React.FC<RuntimeNotesProps> = ({
+  absent,
+  isLoading,
+  check,
+  researchLicensed,
+  pull,
+  pullPercent,
+  modelMissing,
+  airGapped,
+  onCopyHelmCommand,
+}) => (
+  <>
+    {absent && !isLoading ? (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: FORM_LABEL_GAP }}>
+        <div style={{ color: DEFAULT_COLORS.TEXT_MUTED }}>{C.LABELS.HELM_HINT_TEXT}</div>
+        <Space.Compact style={{ width: '100%' }}>
+          <Input readOnly value={C.LABELS.HELM_HINT_COMMAND} />
+          <Button icon={<CopyOutlined />} onClick={onCopyHelmCommand}>
+            {C.LABELS.COPY_BUTTON}
+          </Button>
+        </Space.Compact>
+      </div>
+    ) : null}
+
+    {check?.ok ? (
+      <div style={{ color: DEFAULT_COLORS.SUCCESS, fontWeight: FONT_WEIGHT.BOLD }}>
+        {check.text}
+      </div>
+    ) : (
+      <FieldError message={check?.text} />
+    )}
+    {researchLicensed ? (
+      <div style={{ color: DEFAULT_COLORS.WARNING_TEXT }}>{C.LABELS.LICENSE_WARNING}</div>
+    ) : null}
+    {pull ? (
+      <div>
+        <div style={{ color: DEFAULT_COLORS.TEXT_MUTED }}>{pull.model}</div>
+        <Progress percent={pullPercent} status="normal" />
+      </div>
+    ) : null}
+    {modelMissing && airGapped ? (
+      <div style={{ color: DEFAULT_COLORS.TEXT_MUTED }}>{C.LABELS.AIR_GAPPED_HINT}</div>
+    ) : null}
+  </>
+);
+
 const AIInsightsSection: React.FC = memo(() => {
   const dispatch = useDispatch<AppDispatch>();
   const globalConfig = useSelector(selectGlobalConfigState);
@@ -98,7 +238,6 @@ const AIInsightsSection: React.FC = memo(() => {
   const [checking, setChecking] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [pullPeak, setPullPeak] = useState({ model: '', percent: 0 });
 
   // Re-seeds the form when a new config arrives, while rendering (React's derived-state pattern).
   const [seededFrom, setSeededFrom] = useState<unknown>(null);
@@ -115,9 +254,7 @@ const AIInsightsSection: React.FC = memo(() => {
   }
 
   const runtimeState = runtime?.state ?? 'unreachable';
-  const stateLabel = C.LABELS.RUNTIME_STATE_LABELS[runtimeState];
   const ready = runtimeState === 'ready';
-  const unreachable = runtimeState === 'unreachable';
   const modelValid = C.MODELS.NAME_PATTERN.test(form.model);
   const currentCheck = check?.model === form.model ? check : null;
   const researchLicensed =
@@ -130,22 +267,10 @@ const AIInsightsSection: React.FC = memo(() => {
       currentCheck?.code === INSIGHT_ERROR_CODES.MODEL_NOT_INSTALLED);
   const airGapped = runtime?.autoPull === false;
   const modelHint = runtime?.mode === 'deep' ? C.LABELS.MODEL_HINT_DEEP : C.LABELS.MODEL_HINT;
-  const pull = runtimeState === 'pulling' ? runtime?.pull : undefined;
-  const layerPercent = pull && pull.total > 0 ? Math.floor((pull.completed * 100) / pull.total) : 0;
+  const { pull, pullPercent } = usePullProgress(runtime);
 
-  const hasChanges =
-    initialAi !== null &&
-    (form.enabled !== initialAi.enabled ||
-      form.model !== initialAi.model ||
-      form.autoAnalyze !== initialAi.autoAnalyze);
+  const hasChanges = aiFormChanged(form, initialAi);
 
-  // Ollama reports each layer from 0 and its last steps without totals: the bar only moves forward.
-  // Adjusted while rendering (React's derived-state pattern), so no effect re-renders the section.
-  if (pull && (pull.model !== pullPeak.model || layerPercent > pullPeak.percent)) {
-    const base = pull.model === pullPeak.model ? pullPeak.percent : 0;
-    setPullPeak({ model: pull.model, percent: Math.max(base, layerPercent) });
-  }
-  const pullPercent = pull?.model === pullPeak.model ? pullPeak.percent : layerPercent;
   const selectedInfo = C.MODELS.OPTIONS.find((o) => o.value === form.model);
 
   const modelOptions = useMemo(() => {
@@ -309,59 +434,9 @@ const AIInsightsSection: React.FC = memo(() => {
       ? C.LABELS.ENABLE_BLOCKED_HINT_MODEL
       : C.LABELS.ENABLE_BLOCKED_HINT;
 
-  const stateColor = ready ? DEFAULT_COLORS.SUCCESS_TEXT : DEFAULT_COLORS.WARNING_TEXT;
-
   // The runtime's state and the picked model's facts read as one list under the picker.
-  const runtimeDetails: SettingsDetail[] = isLoading
-    ? []
-    : [
-        {
-          label: C.LABELS.RUNTIME_STATUS_TITLE,
-          value: (
-            <>
-              {unreachable ? (
-                // Red can't be text on the dark page: the icon carries it.
-                <CloseCircleFilled
-                  aria-hidden
-                  style={{ color: DEFAULT_COLORS.DANGER, marginRight: SPACING.S6 }}
-                />
-              ) : null}
-              <span
-                style={{
-                  fontWeight: FONT_WEIGHT.BOLD,
-                  color: unreachable ? DEFAULT_COLORS.TEXT_PRIMARY : stateColor,
-                }}
-              >
-                {stateLabel}
-              </span>
-              {runtime?.reason ? (
-                <span style={{ color: DEFAULT_COLORS.TEXT_MUTED }}> {runtime.reason}</span>
-              ) : null}
-            </>
-          ),
-        },
-        ...(runtime
-          ? [
-              { label: C.LABELS.ACTIVE_MODEL_LABEL, value: runtime.model },
-              { label: C.LABELS.RUNTIME_MODE_TITLE, value: C.LABELS.MODE_LABELS[runtime.mode] },
-            ]
-          : []),
-      ];
-  const modelDetails: SettingsDetail[] = selectedInfo
-    ? [
-        { label: C.LABELS.MODEL_DOWNLOAD_LABEL, value: selectedInfo.size },
-        { label: C.LABELS.MODEL_NEEDS_LABEL, value: selectedInfo.needs },
-        { label: C.LABELS.MODEL_LICENSE_LABEL, value: selectedInfo.license },
-        {
-          label: C.LABELS.MODEL_SOURCE_LABEL,
-          value: (
-            <a href={selectedInfo.source} target="_blank" rel="noreferrer">
-              {selectedInfo.source.replace('https://', '')}
-            </a>
-          ),
-        },
-      ]
-    : [];
+  const runtimeDetails = runtimeDetailsOf(runtime, isLoading);
+  const modelDetails = modelDetailsOf(selectedInfo);
   const modelRow: SettingsDetail = {
     label: C.LABELS.MODEL_LABEL,
     value: (
@@ -416,41 +491,17 @@ const AIInsightsSection: React.FC = memo(() => {
           />
           <SettingsDetails items={details} />
 
-          {runtimeState === 'absent' && !isLoading ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: FORM_LABEL_GAP }}>
-              <div style={{ color: DEFAULT_COLORS.TEXT_MUTED }}>{C.LABELS.HELM_HINT_TEXT}</div>
-              <Space.Compact style={{ width: '100%' }}>
-                <Input readOnly value={C.LABELS.HELM_HINT_COMMAND} />
-                <Button icon={<CopyOutlined />} onClick={copyHelmCommand}>
-                  {C.LABELS.COPY_BUTTON}
-                </Button>
-              </Space.Compact>
-            </div>
-          ) : null}
-
-          {currentCheck?.ok ? (
-            <div style={{ color: DEFAULT_COLORS.SUCCESS, fontWeight: FONT_WEIGHT.BOLD }}>
-              {currentCheck.text}
-            </div>
-          ) : (
-            <FieldError message={currentCheck?.text} />
-          )}
-          {researchLicensed ? (
-            <div style={{ color: DEFAULT_COLORS.WARNING_TEXT }}>{C.LABELS.LICENSE_WARNING}</div>
-          ) : null}
-          {pull ? (
-            <div>
-              <div style={{ color: DEFAULT_COLORS.TEXT_MUTED }}>{pull.model}</div>
-              <Progress
-                percent={pullPercent}
-                status="normal"
-                format={(percent) => `${percent ?? 0}%`}
-              />
-            </div>
-          ) : null}
-          {modelMissing && airGapped ? (
-            <div style={{ color: DEFAULT_COLORS.TEXT_MUTED }}>{C.LABELS.AIR_GAPPED_HINT}</div>
-          ) : null}
+          <RuntimeNotes
+            absent={runtimeState === 'absent'}
+            isLoading={isLoading}
+            check={currentCheck}
+            researchLicensed={researchLicensed}
+            pull={pull}
+            pullPercent={pullPercent}
+            modelMissing={modelMissing}
+            airGapped={airGapped}
+            onCopyHelmCommand={copyHelmCommand}
+          />
           <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
             <Toolbar config={modelToolbarConfig} />
           </div>

@@ -5,11 +5,9 @@ import {
   SlideOutPanel,
   ExpandPanelButton,
 } from '../../../../../../components/display/panels/slide-out';
-import { FilterPanel } from '../../../../../../components/display/panels/filter';
-import { FilterButton, ToggleButton } from '../../../../../../components/display/buttons';
-import { SearchInput } from '../../../../../../components/display/inputs';
+import { ToggleButton } from '../../../../../../components/display/buttons';
 import { ActionConfirmModal } from '../../../../../../components/display/modal';
-import { SLIDE_OUT, SPACING } from '../../../../../../constants';
+import { SLIDE_OUT } from '../../../../../../constants';
 import { USERS_CONSTANTS as UC } from '../../../constants';
 import { useManageUserRolePanel } from '../../../hooks/panels/role/useManageUserRolePanel';
 import { useDeassignUserRole } from '../../../hooks/panels/role/useDeassignUserRole';
@@ -21,15 +19,15 @@ import { useGroupInheritedRoles } from '../../../hooks/panels/role/useGroupInher
 import { useFetchGroups } from '../../../../groups/hooks/data/useFetchGroups';
 import { ATTACHED_ROLES_CONSTANTS as ARC } from '../../../../groups/constants';
 import { useHasRoleAboveCaller } from '../../../../roles/hooks';
-import UserRoleSelectList from '../../../components/display/manage/role/UserRoleSelectList';
+import RoleList from '../../../../groups/components/display/role/RoleList';
+import RolePanelToolbar from '../../../../groups/components/display/role/RolePanelToolbar';
 import AssignedRolesView from '../../../../groups/components/display/role/AssignedRolesView';
 import UserGroupInheritedRolesView from '../../../components/display/manage/role/UserGroupInheritedRolesView';
-import { buildAttachRoleFilterFields } from '../../../../groups/config/attachRoleFilterConfig';
-import { applyRoleFilters } from '../../../../groups/utils';
-import { useRoleCategoryOptions } from '../../../../groups/hooks/categories/useRoleCategoryOptions';
+import { useRoleFilterPanel } from '../../../../groups/hooks/filter/useRoleFilterPanel';
 import { CapitalizeFirstLetter } from '../../../../../../utils/helpers/format';
 import { filterBySearchTerm } from '../../../utils/search/filter';
-import { useGrantConfirm } from '../../../../shared';
+import { removalBlockedReason } from '../../../utils/assignment/blocked';
+import { AssignmentPanelBody, useGrantConfirm } from '../../../../shared';
 import type { User } from '../../../models';
 
 type ActiveView = 'select' | 'assigned' | 'groupRoles';
@@ -42,13 +40,10 @@ interface ManageUserRolePanelProps {
 
 const PANEL_WIDTH = 650;
 const PANEL_WIDTH_EXPANDED = 960;
-const FILTER_PANEL_WIDTH = 480;
 
 const ManageUserRolePanel: React.FC<ManageUserRolePanelProps> = ({ open, onClose, user }) => {
   const [form] = Form.useForm();
   const currentSelectedRoles = (Form.useWatch('roleRefs', form) as string[]) || [];
-  const [filterPanelOpen, setFilterPanelOpen] = useState(false);
-  const [appliedFilters, setAppliedFilters] = useState<Record<string, unknown>>({});
   const [searchTerm, setSearchTerm] = useState('');
   const [activeView, setActiveView] = useState<ActiveView>('select');
   const [expanded, setExpanded] = useState(false);
@@ -61,7 +56,6 @@ const ManageUserRolePanel: React.FC<ManageUserRolePanelProps> = ({ open, onClose
     setLocalAssignedIds(user?.roleRefs ?? []);
   }
 
-  const { categoryOptions } = useRoleCategoryOptions();
   const { groups, loading: groupsLoading } = useFetchGroups();
 
   const {
@@ -91,16 +85,11 @@ const ManageUserRolePanel: React.FC<ManageUserRolePanelProps> = ({ open, onClose
     ACTION_PERMISSIONS.roles.view.level,
   );
 
-  // Unchecking an assigned role is a removal, checking another is an add: each has its own rule.
   const addBlocked = canAssignRole ? undefined : UC.LABELS.ACTIONS.ASSIGN_ROLE_DISABLED_TOOLTIP;
-  const removeBlocked = user?.bootstrap
-    ? UC.LABELS.ACTIONS.BOOTSTRAP_LOCKED_TOOLTIP
-    : canRemoveRole
-      ? undefined
-      : UC.LABELS.ACTIONS.REMOVE_ROLE_DISABLED_TOOLTIP;
-  const blockedReason = useCallback(
-    (roleId: string) => (initialSelectedRoles.includes(roleId) ? removeBlocked : addBlocked),
-    [initialSelectedRoles, addBlocked, removeBlocked],
+  const removeBlocked = removalBlockedReason(
+    user?.bootstrap,
+    canRemoveRole,
+    UC.LABELS.ACTIONS.REMOVE_ROLE_DISABLED_TOOLTIP,
   );
   const hasRoleAboveCaller = useHasRoleAboveCaller();
   const panelWidth = expanded ? PANEL_WIDTH_EXPANDED : PANEL_WIDTH;
@@ -121,15 +110,14 @@ const ManageUserRolePanel: React.FC<ManageUserRolePanelProps> = ({ open, onClose
 
   const groupInheritedRoles = useGroupInheritedRoles(user, allRoles, groups);
 
-  const filterFields = useMemo(
-    () => buildAttachRoleFilterFields(categoryOptions),
-    [categoryOptions],
-  );
-
-  const filteredRoles = useMemo(
-    () => applyRoleFilters(baseFilteredRoles, appliedFilters, searchTerm),
-    [baseFilteredRoles, appliedFilters, searchTerm],
-  );
+  const {
+    filteredRoles,
+    filterPanelOpen,
+    openFilterPanel,
+    closeFilterPanel,
+    panelOffsetX,
+    filterPanel,
+  } = useRoleFilterPanel(baseFilteredRoles, searchTerm);
 
   const inheritedGroupsByRoleId = useMemo(
     () =>
@@ -158,6 +146,15 @@ const ManageUserRolePanel: React.FC<ManageUserRolePanelProps> = ({ open, onClose
     [inheritedGroupsByRoleId],
   );
 
+  // A role the user already gets through a group can't be picked; otherwise unchecking an
+  // assigned role is a removal and checking another is an add, each with its own rule.
+  const blockedReason = useCallback(
+    (roleId: string) =>
+      inheritedRoleReasons.get(roleId) ??
+      (initialSelectedRoles.includes(roleId) ? removeBlocked : addBlocked),
+    [inheritedRoleReasons, initialSelectedRoles, addBlocked, removeBlocked],
+  );
+
   const filteredAssignedRoleIds = useMemo(() => {
     const allAssignedIds = [...new Set([...localAssignedIds, ...inheritedRoleIds])];
     return filterBySearchTerm(allAssignedIds, searchTerm, (id) => {
@@ -175,23 +172,14 @@ const ManageUserRolePanel: React.FC<ManageUserRolePanelProps> = ({ open, onClose
     [groupInheritedRoles, searchTerm],
   );
 
-  const handleFilterChange = (filters: Record<string, unknown>) => setAppliedFilters(filters);
-
-  const handleFilterApply = (filters: Record<string, unknown>) => {
-    setAppliedFilters(filters);
-    setFilterPanelOpen(false);
-  };
-
-  const handleFilterReset = () => setAppliedFilters({});
-
   const handleToggleAssigned = () => {
     setActiveView((prev) => (prev === 'assigned' ? 'select' : 'assigned'));
-    setFilterPanelOpen(false);
+    closeFilterPanel();
   };
 
   const handleToggleGroupRoles = () => {
     setActiveView((prev) => (prev === 'groupRoles' ? 'select' : 'groupRoles'));
-    setFilterPanelOpen(false);
+    closeFilterPanel();
   };
 
   const isReadOnlyView = activeView !== 'select';
@@ -208,35 +196,19 @@ const ManageUserRolePanel: React.FC<ManageUserRolePanelProps> = ({ open, onClose
           CapitalizeFirstLetter(user.fullname || user.username),
         )}
         width={panelWidth}
-        offsetX={filterPanelOpen ? FILTER_PANEL_WIDTH : 0}
+        offsetX={panelOffsetX}
         headerExtra={
           <ExpandPanelButton expanded={expanded} onToggle={() => setExpanded((prev) => !prev)} />
         }
         formContent={
-          <div style={{ display: 'flex', flexDirection: 'column', gap: SPACING.MD, width: '100%' }}>
-            {canViewRoles ? (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: SPACING.MD,
-                  width: '100%',
-                  boxSizing: 'border-box',
-                  margin: SPACING.NONE,
-                  padding: SPACING.NONE,
-                }}
-              >
-                <SearchInput
-                  value={searchTerm}
-                  onChange={setSearchTerm}
-                  placeholder={UC.LABELS.PANELS.MANAGE_ROLE.SEARCH_PLACEHOLDER}
-                  minWidth={ARC.SEARCH_MIN_WIDTH}
-                  block
-                />
-                <div
-                  style={{ display: 'flex', alignItems: 'center', gap: SPACING.XS, flexShrink: 0 }}
+          <AssignmentPanelBody
+            toolbar={
+              canViewRoles ? (
+                <RolePanelToolbar
+                  searchTerm={searchTerm}
+                  onSearchChange={setSearchTerm}
+                  onFilterClick={openFilterPanel}
+                  filterDisabled={filterPanelOpen || isReadOnlyView}
                 >
                   <ToggleButton
                     active={activeView === 'assigned'}
@@ -252,52 +224,39 @@ const ManageUserRolePanel: React.FC<ManageUserRolePanelProps> = ({ open, onClose
                     icon={<TeamOutlined />}
                     tooltip={UC.LABELS.PANELS.MANAGE_ROLE.FROM_GROUPS_TOOLTIP}
                   />
-                  <FilterButton
-                    onClick={() => setFilterPanelOpen(true)}
-                    disabled={filterPanelOpen || isReadOnlyView}
-                  />
-                </div>
-              </div>
-            ) : null}
-            <div
-              style={{
-                width: '100%',
-                margin: SPACING.NONE,
-                padding: SPACING.NONE,
-                boxSizing: 'border-box',
-              }}
-            >
-              {activeView === 'assigned' && (
-                <AssignedRolesView
-                  assignedRoleIds={filteredAssignedRoleIds}
-                  allRoles={allRoles}
-                  loading={rolesLoading}
-                  onDeassignClick={openDeassignModal}
-                  deassignDisabledReason={(role) =>
-                    removeBlocked ??
-                    (hasRoleAboveCaller([role.id]) ? ARC.TOOLTIPS.EXCEEDS_OWN_ACCESS : undefined)
-                  }
-                  inheritedRoleIds={inheritedRoleIds}
-                  inheritedGroupsByRoleId={inheritedGroupsByRoleId}
-                />
-              )}
-              {activeView === 'groupRoles' && (
-                <UserGroupInheritedRolesView
-                  items={filteredGroupInheritedRoles}
-                  loading={rolesLoading || groupsLoading}
-                />
-              )}
-              {activeView === 'select' && (
-                <UserRoleSelectList
-                  roles={filteredRoles}
-                  loading={rolesLoading}
-                  allRoles={allRoles}
-                  inheritedRoleReasons={inheritedRoleReasons}
-                  blockedReason={blockedReason}
-                />
-              )}
-            </div>
-          </div>
+                </RolePanelToolbar>
+              ) : null
+            }
+          >
+            {activeView === 'assigned' && (
+              <AssignedRolesView
+                assignedRoleIds={filteredAssignedRoleIds}
+                allRoles={allRoles}
+                loading={rolesLoading}
+                onDeassignClick={openDeassignModal}
+                deassignDisabledReason={(role) =>
+                  removeBlocked ??
+                  (hasRoleAboveCaller([role.id]) ? ARC.TOOLTIPS.EXCEEDS_OWN_ACCESS : undefined)
+                }
+                inheritedRoleIds={inheritedRoleIds}
+                inheritedGroupsByRoleId={inheritedGroupsByRoleId}
+              />
+            )}
+            {activeView === 'groupRoles' && (
+              <UserGroupInheritedRolesView
+                items={filteredGroupInheritedRoles}
+                loading={rolesLoading || groupsLoading}
+              />
+            )}
+            {activeView === 'select' && (
+              <RoleList
+                roles={filteredRoles}
+                loading={rolesLoading}
+                allRoles={allRoles}
+                blockedReason={blockedReason}
+              />
+            )}
+          </AssignmentPanelBody>
         }
         onSubmit={(values) =>
           confirmGrant(
@@ -315,15 +274,7 @@ const ManageUserRolePanel: React.FC<ManageUserRolePanelProps> = ({ open, onClose
         form={form}
         initialValues={{ roleRefs: initialSelectedRoles }}
       />
-      <FilterPanel
-        open={filterPanelOpen}
-        onClose={() => setFilterPanelOpen(false)}
-        width={FILTER_PANEL_WIDTH}
-        fields={filterFields}
-        onFilterChange={handleFilterChange}
-        onApply={handleFilterApply}
-        onReset={handleFilterReset}
-      />
+      {filterPanel}
       <ActionConfirmModal
         open={deassignModalOpen}
         onClose={closeDeassignModal}
@@ -335,7 +286,7 @@ const ManageUserRolePanel: React.FC<ManageUserRolePanelProps> = ({ open, onClose
         confirmText={UC.LABELS.ACTIONS.DEASSIGN_ROLE_MODAL_CONFIRM}
         loading={isDeassigning}
         getContainer={() => document.body}
-        offsetRight={PANEL_WIDTH}
+        offsetRight={panelWidth}
       />
       {grantConfirmModal}
     </>

@@ -7,6 +7,7 @@ import {
   currentLocation,
   permissionsSeed,
   renderApp,
+  seedWithoutScope,
   type StoreSeed,
   mockServerError,
 } from '../../../test';
@@ -56,13 +57,6 @@ const openDashboard = (
   return renderDashboard(seed);
 };
 
-const seedWithoutScope = (scope: string): StoreSeed => {
-  const seed = permissionsSeed();
-  const scopeIndex = { ...seed.permissions?.scopeIndex };
-  delete scopeIndex[scope];
-  return { ...seed, permissions: { ...seed.permissions, scopeIndex } };
-};
-
 describe('home dashboard', () => {
   it('waits for the permissions before showing anything', () => {
     openDashboard([], [], {
@@ -95,6 +89,19 @@ describe('home dashboard', () => {
     expect(rows.map((row) => row.textContent)).toEqual([failed.name, degraded.name]);
 
     await user.click(rows[0]);
+
+    expect(currentLocation()).toBe(
+      APP_ROUTES.PROTECTION_PLAN_DETAILS.replace(':name', failed.name),
+    );
+  });
+
+  it.each(['{Enter}', ' '])('opens a plan row from the keyboard with %j', async (key) => {
+    const failed = buildPlan({ name: 'freeze-failed', phase: 'failed' });
+    const { user } = openDashboard([APP], [failed]);
+    const box = within(await findBox(T.PLANS_ATTENTION.TITLE));
+
+    (await box.findByRole('button', { name: new RegExp(failed.name) })).focus();
+    await user.keyboard(key);
 
     expect(currentLocation()).toBe(
       APP_ROUTES.PROTECTION_PLAN_DETAILS.replace(':name', failed.name),

@@ -74,6 +74,79 @@ function validate(form: OIDCForm, hasPinnedKeys: boolean): OIDCErrors {
   return errors;
 }
 
+type UpdateField = <K extends keyof OIDCForm>(key: K, value: OIDCForm[K]) => void;
+
+interface GoogleSignInFieldsProps {
+  form: OIDCForm;
+  errors: OIDCErrors;
+  canEdit: boolean;
+  deniedTooltip?: string;
+  hasPinnedKeys: boolean;
+  update: UpdateField;
+}
+
+const GoogleSignInFields: React.FC<GoogleSignInFieldsProps> = ({
+  form,
+  errors,
+  canEdit,
+  deniedTooltip,
+  hasPinnedKeys,
+  update,
+}) => (
+  <SettingsStack groups>
+    <SettingsField label={C.LABELS.CLIENT_ID_LABEL}>
+      <Input
+        {...clientIdGuard.input}
+        placeholder={C.LABELS.CLIENT_ID_PLACEHOLDER}
+        value={canEdit || !form.googleClientID ? form.googleClientID : C.LABELS.CLIENT_ID_REDACTED}
+        disabled={!canEdit}
+        status={errors.clientId ? 'error' : undefined}
+        onChange={(e) => update('googleClientID', clientIdGuard.normalize(e.target.value))}
+      />
+      <FieldError message={errors.clientId} />
+    </SettingsField>
+
+    <SettingsStack>
+      <SettingsSubsectionHeader title={C.SETUP.KEYS_TITLE} />
+      <SettingsToggle label={C.LABELS.EGRESS_LABEL} info={C.LABELS.EGRESS_HINT}>
+        <Switch
+          checked={form.egressAllowed}
+          onChange={canEdit ? (v: boolean) => update('egressAllowed', v) : undefined}
+          disabled={!canEdit}
+          tooltip={deniedTooltip}
+        />
+      </SettingsToggle>
+
+      {!form.egressAllowed ? (
+        <SettingsField
+          label={C.LABELS.JWK_LABEL}
+          hint={
+            <>
+              {C.LABELS.JWK_SOURCE_HINT}{' '}
+              <a href={C.LINKS.JWKS_URL} target="_blank" rel="noreferrer">
+                {C.LINKS.JWKS_URL}
+              </a>
+              {C.LABELS.JWK_SOURCE_HINT_END}
+              {hasPinnedKeys ? ` ${C.LABELS.JWK_KEEP_HINT}` : null}
+            </>
+          }
+        >
+          <Input.TextArea
+            {...keySetGuard.input}
+            placeholder={C.LABELS.JWK_PLACEHOLDER}
+            value={form.googleJwkJson}
+            disabled={!canEdit}
+            rows={C.LAYOUT.JWK_ROWS}
+            status={errors.keys ? 'error' : undefined}
+            onChange={(e) => update('googleJwkJson', keySetGuard.normalize(e.target.value))}
+          />
+          <FieldError message={errors.keys} />
+        </SettingsField>
+      ) : null}
+    </SettingsStack>
+  </SettingsStack>
+);
+
 const OIDCSection: React.FC = memo(() => {
   const dispatch = useDispatch<AppDispatch>();
   const globalConfig = useSelector(selectGlobalConfigState);
@@ -184,62 +257,14 @@ const OIDCSection: React.FC = memo(() => {
         </div>
 
         {form.enabled ? (
-          <SettingsStack groups>
-            <SettingsField label={C.LABELS.CLIENT_ID_LABEL}>
-              <Input
-                {...clientIdGuard.input}
-                placeholder={C.LABELS.CLIENT_ID_PLACEHOLDER}
-                value={
-                  canEdit || !form.googleClientID
-                    ? form.googleClientID
-                    : C.LABELS.CLIENT_ID_REDACTED
-                }
-                disabled={!canEdit}
-                status={errors.clientId ? 'error' : undefined}
-                onChange={(e) => update('googleClientID', clientIdGuard.normalize(e.target.value))}
-              />
-              <FieldError message={errors.clientId} />
-            </SettingsField>
-
-            <SettingsStack>
-              <SettingsSubsectionHeader title={C.SETUP.KEYS_TITLE} />
-              <SettingsToggle label={C.LABELS.EGRESS_LABEL} info={C.LABELS.EGRESS_HINT}>
-                <Switch
-                  checked={form.egressAllowed}
-                  onChange={canEdit ? (v: boolean) => update('egressAllowed', v) : undefined}
-                  disabled={!canEdit}
-                  tooltip={deniedTooltip}
-                />
-              </SettingsToggle>
-
-              {!form.egressAllowed ? (
-                <SettingsField
-                  label={C.LABELS.JWK_LABEL}
-                  hint={
-                    <>
-                      {C.LABELS.JWK_SOURCE_HINT}{' '}
-                      <a href={C.LINKS.JWKS_URL} target="_blank" rel="noreferrer">
-                        {C.LINKS.JWKS_URL}
-                      </a>
-                      {C.LABELS.JWK_SOURCE_HINT_END}
-                      {hasPinnedKeys ? ` ${C.LABELS.JWK_KEEP_HINT}` : null}
-                    </>
-                  }
-                >
-                  <Input.TextArea
-                    {...keySetGuard.input}
-                    placeholder={C.LABELS.JWK_PLACEHOLDER}
-                    value={form.googleJwkJson}
-                    disabled={!canEdit}
-                    rows={C.LAYOUT.JWK_ROWS}
-                    status={errors.keys ? 'error' : undefined}
-                    onChange={(e) => update('googleJwkJson', keySetGuard.normalize(e.target.value))}
-                  />
-                  <FieldError message={errors.keys} />
-                </SettingsField>
-              ) : null}
-            </SettingsStack>
-          </SettingsStack>
+          <GoogleSignInFields
+            form={form}
+            errors={errors}
+            canEdit={canEdit}
+            deniedTooltip={deniedTooltip}
+            hasPinnedKeys={hasPinnedKeys}
+            update={update}
+          />
         ) : null}
 
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>

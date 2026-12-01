@@ -22,7 +22,11 @@ import {
   pickMenuItem,
   mockServerError,
 } from '../../../../test';
-import { buildApplication, buildApplicationWith } from '../../../../test/factories/applications';
+import {
+  buildApplication,
+  buildApplicationWith,
+  buildDiscoveryStatus,
+} from '../../../../test/factories/applications';
 import { buildPlan } from '../../../../test/factories/plans';
 import { clickInDialog } from '../../../../test/helpers/dialogs';
 import { mockApplicationsPage, seedGlobalConfig } from '../../../../test/helpers/featureApi';
@@ -38,6 +42,7 @@ const BILLING = buildApplicationWith({
   displayName: 'Billing',
   health: { status: 'down', readyReplicas: 0, totalReplicas: 2 },
   history: { hasDrift: true },
+  namespaces: { total: 1, items: [{ name: 'billing', resourceCount: 2 }] },
 });
 
 const renderList = async (applications: Application[]) => {
@@ -109,19 +114,40 @@ describe('applications list', () => {
     expect(currentLocation()).toBe(APP_ROUTES.APPLICATION_DETAILS.replace(':name', ORDERS.name));
   });
 
-  it('shows the plan that covers an application', async () => {
+  it.each(['{Enter}', ' '])('opens an application from the keyboard with %j', async (key) => {
+    const { user } = await renderList([ORDERS]);
+
+    screen.getByRole('button', { name: ORDERS.displayName }).focus();
+    await user.keyboard(key);
+
+    expect(currentLocation()).toBe(APP_ROUTES.APPLICATION_DETAILS.replace(':name', ORDERS.name));
+  });
+
+  it('names a card without a display name after its application', async () => {
+    const unnamed = buildApplication({ name: 'payments', displayName: '' });
+    mockApplicationsPage([unnamed]);
+    renderApp(<GlobalView />);
+
+    expect(await screen.findByRole('button', { name: unnamed.name })).toBeInTheDocument();
+  });
+
+  it('shows the plan that covers an application and opens it, not the app, with Enter', async () => {
     const plan = buildPlan({
       name: 'black-friday',
       scope: { type: 'applications', applicationRefs: ['orders'], namespaces: [] },
     });
     mockApplicationsPage([ORDERS], [plan]);
-    renderApp(<GlobalView />);
+    const { user } = renderApp(<GlobalView />);
 
-    expect(await screen.findByRole('link', { name: plan.name })).toHaveAttribute(
-      'href',
-      APP_ROUTES.PROTECTION_PLAN_DETAILS.replace(':name', plan.name),
-    );
+    const link = await screen.findByRole('link', { name: plan.name });
+    const planPath = APP_ROUTES.PROTECTION_PLAN_DETAILS.replace(':name', plan.name);
+    expect(link).toHaveAttribute('href', planPath);
     expect(screen.queryByText(APPLICATION_CARD.COVERAGE.NO_PLAN)).not.toBeInTheDocument();
+
+    link.focus();
+    await user.keyboard('{Enter}');
+
+    expect(currentLocation()).toBe(planPath);
   });
 
   it('reports a failed reload instead of an empty list', async () => {
@@ -133,6 +159,17 @@ describe('applications list', () => {
     expect(
       await screen.findByRole('button', { name: DATA_VIEW_ERROR_CONSTANTS.LABELS.RETRY_BUTTON }),
     ).toBeInTheDocument();
+  });
+
+  it('says how many applications discovery still has to refresh', async () => {
+    mockApplicationsPage([ORDERS]);
+    mockEndpoint('discovery', Endpoints.APPLICATIONS.DISCOVERY_STATUS, {
+      data: buildDiscoveryStatus({ inProgress: true, remaining: 3 }),
+    });
+
+    renderApp(<GlobalView />);
+
+    expect(await screen.findByText(APPLICATIONS_UI.DISCOVERY_IN_PROGRESS(3))).toBeInTheDocument();
   });
 
   it('collapses the toolbar on a narrow screen', async () => {
@@ -155,6 +192,7 @@ describe('applications list filters', () => {
   it.each([
     [APPLICATIONS_UI.FILTER.BY_STATUS, 'down'],
     [APPLICATIONS_UI.FILTER.BY_HAS_DRIFT, APPLICATIONS_UI.FILTER.OPTION_YES],
+    [APPLICATIONS_UI.FILTER.BY_NAMESPACE, 'billing'],
   ])('keeps only the matches of %s, and clears the filter', async (label, option) => {
     const { user } = await renderList([ORDERS, BILLING]);
 
@@ -226,18 +264,32 @@ describe('applications list actions', () => {
 describe('applications bulk mode', () => {
   const applications = [ORDERS, BILLING];
 
-  const enterBulkAndSelectAll = async () => {
+  const enterBulk = async () => {
     const view = await renderList(applications);
     await pickMenuItem(
       view.user,
       APPLICATIONS_UI.TOOLBAR_MORE_LABEL,
       APPLICATIONS_UI.TOOLBAR_BULK_SELECT,
     );
+    return view;
+  };
+
+  const enterBulkAndSelectAll = async () => {
+    const view = await enterBulk();
     await view.user.click(
       await screen.findByRole('checkbox', { name: new RegExp(APPLICATIONS_UI.TOOLBAR_SELECT_ALL) }),
     );
     return view;
   };
+
+  it('selects an application from its card with Space', async () => {
+    const { user } = await enterBulk();
+
+    screen.getByRole('button', { name: ORDERS.displayName }).focus();
+    await user.keyboard(' ');
+
+    expect(await screen.findAllByRole('checkbox', { checked: true })).toHaveLength(1);
+  });
 
   it('resets every selected application after confirming', async () => {
     const resets = applications.map((app) =>

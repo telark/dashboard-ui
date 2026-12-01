@@ -43,6 +43,29 @@ describe('protection plan card', () => {
     );
   });
 
+  it.each(['{Enter}', ' '])('opens the plan from the keyboard with %j', async (key) => {
+    const plan = buildPlan({ name: 'freeze-orders' });
+    const { user, onOpen } = renderCard(plan);
+
+    (await screen.findByRole('button', { name: plan.name })).focus();
+    await user.keyboard(key);
+
+    expect(onOpen).toHaveBeenCalledWith(
+      APP_ROUTES.PROTECTION_PLAN_DETAILS.replace(':name', encodeURIComponent(plan.name)),
+    );
+  });
+
+  it('opens the actions menu from the keyboard, not the plan', async () => {
+    const plan = buildPlan({ name: 'freeze-orders' });
+    const { user, onOpen } = renderCard(plan);
+
+    (await screen.findByRole('button', { name: CARD_TEXTS.ACTIONS_LABEL(plan.name) })).focus();
+    await user.keyboard('{Enter}');
+
+    expect(await screen.findByRole('menu')).toBeInTheDocument();
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
   it.each<[string, Partial<ProtectionPlan>, string]>([
     ['a permanent plan', { timeMode: 'permanent', phase: 'active' }, CARD.PERMANENT_RANGE],
     [

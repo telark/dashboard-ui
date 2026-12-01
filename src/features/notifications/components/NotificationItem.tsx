@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { Button, Tooltip } from 'antd';
 import { CheckOutlined, DeleteOutlined } from '@ant-design/icons';
 import TimeAgo from '../../../components/display/time/TimeAgo';
+import ClickTargetButton from '../../../components/display/buttons/ClickTargetButton';
 import {
+  CLICK_TARGET_INSET,
   CONTROL_FONT_SIZE,
   DEFAULT_COLORS,
   getPillTextColor,
@@ -75,27 +77,16 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
     }
   }, [config, navigate, notification.id, notification.metadata, isUnread, onMarkRead, onClose]);
 
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLDivElement>) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        handleClick();
-      }
-    },
-    [handleClick],
-  );
-
   const restBackground = isUnread ? DEFAULT_COLORS.SURFACE_SUBTLE : DEFAULT_COLORS.SURFACE_WHITE;
 
   return (
     <div
-      role="button"
-      tabIndex={0}
+      role="none"
       onClick={handleClick}
-      onKeyDown={handleKeyDown}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       style={{
+        position: 'relative',
         display: 'flex',
         alignItems: 'flex-start',
         gap: SPACING.MD,
@@ -106,6 +97,10 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
         transition: `background ${MOTION.FAST_MS}ms ${MOTION.EASE}`,
       }}
     >
+      <ClickTargetButton
+        label={isUnread ? NOTIFICATIONS_TEXTS.UNREAD_LABEL(notification.title) : notification.title}
+        inset={CLICK_TARGET_INSET.BOTTOM_BORDER}
+      />
       <div
         style={{
           position: 'relative',
@@ -124,8 +119,7 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
         <Icon style={{ fontSize: FONT_SIZE.BASE }} />
         {isUnread ? (
           <span
-            role="img"
-            aria-label={NOTIFICATIONS_TEXTS.UNREAD}
+            aria-hidden
             style={{
               ...STATUS_DOT,
               position: 'absolute',
@@ -184,11 +178,11 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
           flexShrink: 0,
         }}
       >
-        {/* Keeps the row's own click and Enter (open the target) from firing with an action. */}
+        {/* Keeps the row's own click (open the target) from firing with an action. */}
         <div
+          role="none"
           style={{ display: 'flex', gap: SPACING.XXS, flexShrink: 0 }}
           onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => e.stopPropagation()}
         >
           {isUnread ? (
             <Tooltip title={NOTIFICATIONS_TEXTS.MARK_READ}>

@@ -20,16 +20,21 @@ import { APPLICATIONS_UI } from '../../constants/texts';
 import { MIN_SNAPSHOTS_FOR_COMPARE } from '../../constants/sectionLayout';
 import { ROLLBACK_UNDO_WINDOW_SECONDS } from '../../constants/applications';
 import type { Application, ApplicationSnapshotSummary } from '../../models';
-import { applicationSnapshotStableKey } from '../../utils/mergeApplicationSnapshotSources';
-import { mergeApplicationSnapshotSources } from '../../utils/mergeApplicationSnapshotSources';
+import {
+  applicationSnapshotStableKey,
+  mergeApplicationSnapshotSources,
+} from '../../utils/mergeApplicationSnapshotSources';
 import { ActionConfirmModal } from '../../../../components/display/modal';
 import ApplicationSnapshotRow from '../snapshots/ApplicationSnapshotRow';
 import type { RollbackDisabledReason } from '../snapshots/ApplicationSnapshotRow';
 import SnapshotManifestView from '../snapshots/SnapshotManifestView';
 import SnapshotCompareView from '../snapshots/SnapshotCompareView';
-import { fetchSnapshotManifestThunk, fetchApplicationSnapshotsThunk } from '../../store';
+import {
+  fetchSnapshotManifestThunk,
+  fetchApplicationSnapshotsThunk,
+  triggerApplicationRollbackThunk,
+} from '../../store';
 import { selectPermissionsState } from '../../../auth/store/selectors/permissionsSelectors';
-import { triggerApplicationRollbackThunk } from '../../store';
 import { ACTION_PERMISSIONS, usePermission } from '../../../auth/hooks';
 
 const PANEL_WIDTH = 650;
@@ -46,6 +51,140 @@ export interface ManageSnapshotsPanelProps {
   rollbackRequest?: { generation: number } | null;
   onAfterRollback?: () => void;
 }
+
+interface SnapshotListProps {
+  loading: boolean;
+  error: string | null;
+  snapshots: ApplicationSnapshotSummary[];
+  compareMode: boolean;
+  compareKeys: string[];
+  rollbackBusyId: string | null;
+  rollbackDisabled: boolean;
+  rollbackDisabledReason: RollbackDisabledReason;
+  onViewManifest: (summary: ApplicationSnapshotSummary) => void;
+  onRollback: (summary: ApplicationSnapshotSummary) => void;
+  onToggleCompare: (summary: ApplicationSnapshotSummary, checked: boolean) => void;
+}
+
+const SnapshotList: React.FC<SnapshotListProps> = ({
+  loading,
+  error,
+  snapshots,
+  compareMode,
+  compareKeys,
+  rollbackBusyId,
+  rollbackDisabled,
+  rollbackDisabledReason,
+  onViewManifest,
+  onRollback,
+  onToggleCompare,
+}) => {
+  const snapUi = APPLICATIONS_UI.SECTIONS.SNAPSHOTS;
+  if (loading) {
+    return (
+      <div
+        // 10: matches the snapshot list's row gap, between SM and MD.
+        style={{ display: 'grid', rowGap: 10 }}
+      >
+        {[0, 1, 2].map((i) => (
+          <div
+            key={i}
+            style={{
+              height: 44,
+              borderRadius: RADIUS.MD,
+              border: HAIRLINE.SURFACE_BORDER,
+              background: DEFAULT_COLORS.SURFACE_HOVER,
+            }}
+          />
+        ))}
+      </div>
+    );
+  }
+  if (snapshots.length === 0) {
+    return error ? (
+      <div style={{ fontSize: FONT_SIZE.MD, color: DEFAULT_COLORS.DANGER }}>{error}</div>
+    ) : (
+      <Empty
+        className={EMPTY_CLASS.PANEL}
+        image={false}
+        description={
+          <>
+            <Typography.Title level={5}>{snapUi.EMPTY_TITLE}</Typography.Title>
+            <Typography.Text>{snapUi.EMPTY_DESCRIPTION}</Typography.Text>
+          </>
+        }
+      />
+    );
+  }
+  return (
+    <div className={compareMode ? LIST_TOOLBAR.BULK_SELECT_CLASS : undefined}>
+      {snapshots.map((s, idx) => (
+        <ApplicationSnapshotRow
+          key={applicationSnapshotStableKey(s)}
+          snapshot={s}
+          showMarginBottom={idx < snapshots.length - 1}
+          onViewManifest={onViewManifest}
+          onRollback={onRollback}
+          rollbackLoading={rollbackBusyId === applicationSnapshotStableKey(s)}
+          rollbackDisabled={rollbackDisabled}
+          rollbackDisabledReason={rollbackDisabledReason}
+          compareMode={compareMode}
+          compareChecked={compareKeys.includes(applicationSnapshotStableKey(s))}
+          compareDisabled={
+            compareMode &&
+            compareKeys.length >= 2 &&
+            !compareKeys.includes(applicationSnapshotStableKey(s))
+          }
+          onToggleCompare={onToggleCompare}
+        />
+      ))}
+    </div>
+  );
+};
+
+interface RollbackConfirmProps {
+  target: ApplicationSnapshotSummary | null;
+  armed: { target: ApplicationSnapshotSummary; secondsLeft: number } | null;
+  busy: boolean;
+  offsetRight: number;
+  onCancelArmed: () => void;
+  onDismiss: () => void;
+  onConfirm: () => void;
+}
+
+// Same modal, two phases: confirm, then a countdown whose primary button is Undo. The confirm
+// handler closes via the onClose it captured at click time, the phase-one one, so arming survives.
+const RollbackConfirm: React.FC<RollbackConfirmProps> = ({
+  target,
+  armed,
+  busy,
+  offsetRight,
+  onCancelArmed,
+  onDismiss,
+  onConfirm,
+}) => {
+  const snapUi = APPLICATIONS_UI.SECTIONS.SNAPSHOTS;
+  return (
+    <ActionConfirmModal
+      open={target != null}
+      onClose={armed ? onCancelArmed : onDismiss}
+      onConfirm={armed ? onCancelArmed : onConfirm}
+      title={snapUi.ROLLBACK_CONFIRM_TITLE}
+      action={snapUi.ROLLBACK}
+      resourceName={target ? `${snapUi.GENERATION} ${target.generation}` : ''}
+      confirmText={
+        armed ? `${snapUi.ROLLBACK_UNDO} (${armed.secondsLeft}s)` : snapUi.ROLLBACK_CONFIRM_OK
+      }
+      cancelText={APPLICATIONS_UI.CARD.ACTIONS.CANCEL}
+      customMessage={armed ? snapUi.ROLLBACK_COUNTDOWN_CONTENT : snapUi.ROLLBACK_CONFIRM_CONTENT}
+      danger={armed == null}
+      loading={busy}
+      getContainer={() => document.body}
+      // Center it over the page rather than under the open panel.
+      offsetRight={offsetRight}
+    />
+  );
+};
 
 const ManageSnapshotsPanel: React.FC<ManageSnapshotsPanelProps> = ({
   open,
@@ -275,7 +414,6 @@ const ManageSnapshotsPanel: React.FC<ManageSnapshotsPanelProps> = ({
 
   const manifestViewOpen = activeManifestKey != null;
   const canCompare = mergedSnapshots.length >= MIN_SNAPSHOTS_FOR_COMPARE;
-  const compareButtonDisabled = compareMode && compareKeys.length === 1;
   const headerToolbarConfig: ToolbarConfig = useMemo(() => {
     const buttons: ToolbarConfig['buttons'] = [];
     // The manifest reader replaces the list in place, so it needs a way back.
@@ -310,7 +448,7 @@ const ManageSnapshotsPanel: React.FC<ManageSnapshotsPanelProps> = ({
         icon: <DiffOutlined />,
         variant: 'default',
         onClick: handleCompareClick,
-        disabled: compareButtonDisabled || !canViewManifest,
+        disabled: (compareMode && compareKeys.length === 1) || !canViewManifest,
         tooltip: canViewManifest ? undefined : snapUi.VIEW_MANIFEST_PERMISSION_DENIED_TOOLTIP,
       });
     }
@@ -318,7 +456,8 @@ const ManageSnapshotsPanel: React.FC<ManageSnapshotsPanelProps> = ({
   }, [
     canCompare,
     canViewManifest,
-    compareButtonDisabled,
+    compareKeys.length,
+    compareMode,
     compareViewOpen,
     handleBackFromCompare,
     handleCompareClick,
@@ -326,12 +465,42 @@ const ManageSnapshotsPanel: React.FC<ManageSnapshotsPanelProps> = ({
     snapUi,
   ]);
 
+  let body = (
+    <SnapshotList
+      loading={snapshotsLoading}
+      error={snapshotsError}
+      snapshots={mergedSnapshots}
+      compareMode={compareMode}
+      compareKeys={compareKeys}
+      rollbackBusyId={rollbackBusyId}
+      rollbackDisabled={rollbackDisabled}
+      rollbackDisabledReason={rollbackDisabledReason}
+      onViewManifest={openManifest}
+      onRollback={handleRollbackRequest}
+      onToggleCompare={handleToggleCompareRow}
+    />
+  );
+  if (manifestViewOpen) {
+    body = <SnapshotManifestView title={activeRowTitle} manifestState={manifestState} />;
+  } else if (compareViewOpen && comparePair) {
+    body = (
+      <SnapshotCompareView
+        left={comparePair[0]}
+        right={comparePair[1]}
+        leftState={snapshotManifests[applicationSnapshotStableKey(comparePair[0])]}
+        rightState={snapshotManifests[applicationSnapshotStableKey(comparePair[1])]}
+        onBack={handleBackFromCompare}
+        onRetry={fetchComparePair}
+      />
+    );
+  }
+  const panelWidth = expanded ? PANEL_WIDTH_EXPANDED : PANEL_WIDTH;
   return (
     <SlideOutPanel
       open={open}
       onClose={onClose}
       title={APPLICATIONS_UI.CARD.ACTIONS.MANAGE_SNAPSHOTS}
-      width={expanded ? PANEL_WIDTH_EXPANDED : PANEL_WIDTH}
+      width={panelWidth}
       contentOnly
       headerExtra={
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: SPACING.SM }}>
@@ -354,103 +523,16 @@ const ManageSnapshotsPanel: React.FC<ManageSnapshotsPanelProps> = ({
               {snapUi.GENERATION_MEANING}
             </p>
           )}
-          {manifestViewOpen ? (
-            <SnapshotManifestView title={activeRowTitle} manifestState={manifestState} />
-          ) : compareViewOpen && comparePair ? (
-            <SnapshotCompareView
-              left={comparePair[0]}
-              right={comparePair[1]}
-              leftState={snapshotManifests[applicationSnapshotStableKey(comparePair[0])]}
-              rightState={snapshotManifests[applicationSnapshotStableKey(comparePair[1])]}
-              onBack={handleBackFromCompare}
-              onRetry={fetchComparePair}
-            />
-          ) : snapshotsLoading ? (
-            <div
-              // 10: matches the snapshot list's row gap, between SM and MD.
-              style={{ display: 'grid', rowGap: 10 }}
-            >
-              {[0, 1, 2].map((i) => (
-                <div
-                  key={i}
-                  style={{
-                    height: 44,
-                    borderRadius: RADIUS.MD,
-                    border: HAIRLINE.SURFACE_BORDER,
-                    background: DEFAULT_COLORS.SURFACE_HOVER,
-                  }}
-                />
-              ))}
-            </div>
-          ) : mergedSnapshots.length === 0 ? (
-            snapshotsError ? (
-              <div style={{ fontSize: FONT_SIZE.MD, color: DEFAULT_COLORS.DANGER }}>
-                {snapshotsError}
-              </div>
-            ) : (
-              <Empty
-                className={EMPTY_CLASS.PANEL}
-                image={false}
-                description={
-                  <>
-                    <Typography.Title level={5}>{snapUi.EMPTY_TITLE}</Typography.Title>
-                    <Typography.Text>{snapUi.EMPTY_DESCRIPTION}</Typography.Text>
-                  </>
-                }
-              />
-            )
-          ) : (
-            <div className={compareMode ? LIST_TOOLBAR.BULK_SELECT_CLASS : undefined}>
-              {mergedSnapshots.map((s, idx) => (
-                <ApplicationSnapshotRow
-                  key={applicationSnapshotStableKey(s)}
-                  snapshot={s}
-                  showMarginBottom={idx < mergedSnapshots.length - 1}
-                  onViewManifest={openManifest}
-                  onRollback={handleRollbackRequest}
-                  rollbackLoading={rollbackBusyId === applicationSnapshotStableKey(s)}
-                  rollbackDisabled={rollbackDisabled}
-                  rollbackDisabledReason={rollbackDisabledReason}
-                  compareMode={compareMode}
-                  compareChecked={compareKeys.includes(applicationSnapshotStableKey(s))}
-                  compareDisabled={
-                    compareMode &&
-                    compareKeys.length >= 2 &&
-                    !compareKeys.includes(applicationSnapshotStableKey(s))
-                  }
-                  onToggleCompare={handleToggleCompareRow}
-                />
-              ))}
-            </div>
-          )}
+          {body}
 
-          {/* Same modal, two phases: confirm, then a countdown whose primary
-              button is Undo. The confirm handler closes via the onClose it
-              captured at click time, which is the phase-one one, so arming
-              survives that close. */}
-          <ActionConfirmModal
-            open={rollbackModalTarget != null}
-            onClose={armedRollback ? cancelArmedRollback : () => setRollbackTarget(null)}
-            onConfirm={armedRollback ? cancelArmedRollback : handleRollbackConfirm}
-            title={snapUi.ROLLBACK_CONFIRM_TITLE}
-            action={snapUi.ROLLBACK}
-            resourceName={
-              rollbackModalTarget ? `${snapUi.GENERATION} ${rollbackModalTarget.generation}` : ''
-            }
-            confirmText={
-              armedRollback
-                ? `${snapUi.ROLLBACK_UNDO} (${armedRollback.secondsLeft}s)`
-                : snapUi.ROLLBACK_CONFIRM_OK
-            }
-            cancelText={APPLICATIONS_UI.CARD.ACTIONS.CANCEL}
-            customMessage={
-              armedRollback ? snapUi.ROLLBACK_COUNTDOWN_CONTENT : snapUi.ROLLBACK_CONFIRM_CONTENT
-            }
-            danger={armedRollback == null}
-            loading={rollbackBusyId != null}
-            getContainer={() => document.body}
-            // Center it over the page rather than under the open panel.
-            offsetRight={expanded ? PANEL_WIDTH_EXPANDED : PANEL_WIDTH}
+          <RollbackConfirm
+            target={rollbackModalTarget}
+            armed={armedRollback}
+            busy={rollbackBusyId != null}
+            offsetRight={panelWidth}
+            onCancelArmed={cancelArmedRollback}
+            onDismiss={() => setRollbackTarget(null)}
+            onConfirm={handleRollbackConfirm}
           />
         </>
       }

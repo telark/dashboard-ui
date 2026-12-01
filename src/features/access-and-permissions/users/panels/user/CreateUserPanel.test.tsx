@@ -1,8 +1,9 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { Endpoints } from '../../../../../constants';
 import { mockEndpoint, mockNetworkError, renderApp, fillFields } from '../../../../../test';
 import { confirmDialog, findRow } from '../../../../../test/contracts/accessPage';
+import { NO_MATCH } from '../../../../../test/contracts/assignmentPanel';
 import { buildRole } from '../../../../../test/factories/roles';
 import { buildUser } from '../../../../../test/factories/users';
 import { clickAction, pressIn } from '../../../../../test/helpers/accessForms';
@@ -79,6 +80,21 @@ describe('create member panel', () => {
 
     expect(await screen.findByText(L.MESSAGES.CREATE_FAILED)).toBeInTheDocument();
     expect(within(panel).getByLabelText(USERNAME)).toHaveValue('new_member');
+  });
+
+  it('keeps a picked role when the role search hides every option', async () => {
+    const mock = mockCreate();
+    const role = buildRole({ scopesAndPermissions: [{ scope: 'groups', level: 'ReadOnly' }] });
+    const { user, panel, submitNewMember } = await openCreate([buildUser()], [role]);
+
+    await user.click(await within(panel).findByRole('checkbox'));
+    const search = within(panel).getByPlaceholderText(L.PANELS.MANAGE_ROLE.SEARCH_PLACEHOLDER);
+    await user.type(search, NO_MATCH);
+    await waitFor(() => expect(within(panel).queryByRole('checkbox')).not.toBeInTheDocument());
+    await submitNewMember();
+
+    expect(await screen.findByText(L.MESSAGES.CREATED('new_member'))).toBeInTheDocument();
+    expect(mock.calls[0].body).toMatchObject({ roleRefs: [role.id] });
   });
 
   it('asks before granting Owner to a new member', async () => {

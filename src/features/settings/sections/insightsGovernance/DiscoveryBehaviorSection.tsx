@@ -23,6 +23,23 @@ const EDIT_DISCOVERY_PERMISSION = ACTION_PERMISSIONS.settings.editDiscoveryConfi
 const VIEW_APPLICATIONS_PERMISSION = ACTION_PERMISSIONS.applications.view;
 const VIEW_INSIGHTS_PERMISSION = ACTION_PERMISSIONS.insights.view;
 
+// How many applications, by primary namespace, the unsaved exclusions would hide or bring back.
+const namespacesImpact = (
+  savedValue: string[] | undefined,
+  current: string[],
+  applications: RootState['applications']['applications'],
+) => {
+  const saved = Array.isArray(savedValue) ? savedValue : [];
+  const currentSet = new Set(current);
+  if (saved.length === current.length && saved.every((ns) => currentSet.has(ns))) return null;
+  const savedSet = new Set(saved);
+  // An application without a namespace yields undefined, which neither set holds.
+  const primaries = applications.map((app) => app.namespaces?.items?.[0]?.name);
+  const hidden = primaries.filter((ns) => currentSet.has(ns) && !savedSet.has(ns)).length;
+  const revealed = primaries.filter((ns) => savedSet.has(ns) && !currentSet.has(ns)).length;
+  return hidden === 0 && revealed === 0 ? null : { hidden, revealed };
+};
+
 const DiscoveryBehaviorSection: React.FC = memo(() => {
   const dispatch = useDispatch<AppDispatch>();
   const globalConfig = useSelector(selectGlobalConfigState);
@@ -104,50 +121,16 @@ const DiscoveryBehaviorSection: React.FC = memo(() => {
     }
   }, [dispatch, excludedNamespaces, message]);
 
-  const namespacesImpactPreview = useMemo(() => {
-    const saved = Array.isArray(globalConfig?.data?.excludedNamespaces)
-      ? globalConfig.data.excludedNamespaces
-      : [];
-    const current = excludedNamespaces || [];
-    const savedSet = new Set(saved);
-    const currentSet = new Set(current);
-
-    if (saved.length === current.length) {
-      let same = true;
-      for (const v of saved) {
-        if (!currentSet.has(v)) {
-          same = false;
-          break;
-        }
-      }
-      if (same) return null;
-    }
-
-    const added = new Set<string>();
-    const removed = new Set<string>();
-    for (const ns of currentSet) {
-      if (!savedSet.has(ns)) added.add(ns);
-    }
-    for (const ns of savedSet) {
-      if (!currentSet.has(ns)) removed.add(ns);
-    }
-    if (added.size === 0 && removed.size === 0) return null;
-
-    let hidden = 0;
-    let revealed = 0;
-    for (const a of applications || []) {
-      const primary = a.namespaces?.items?.[0]?.name ?? '';
-      if (!primary) continue;
-      if (added.has(primary)) hidden++;
-      if (removed.has(primary)) revealed++;
-    }
-
-    if (hidden === 0 && revealed === 0) return null;
-    return { hidden, revealed };
-  }, [applications, excludedNamespaces, globalConfig?.data?.excludedNamespaces]);
+  const namespacesImpactPreview = useMemo(
+    () =>
+      namespacesImpact(globalConfig?.data?.excludedNamespaces, excludedNamespaces, applications),
+    [applications, excludedNamespaces, globalConfig?.data?.excludedNamespaces],
+  );
 
   const maxNamespaceTagPlaceholder = useCallback((omitted: Array<{ value?: unknown }>) => {
-    const hidden = omitted.map((v) => String(v.value ?? '')).filter(Boolean);
+    const hidden = omitted
+      .map((v) => v.value)
+      .filter((v): v is string => typeof v === 'string' && v !== '');
     if (hidden.length === 0) return null;
     return (
       <Tooltip title={hidden.join(', ')}>
