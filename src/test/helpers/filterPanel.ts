@@ -1,6 +1,6 @@
-import { within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
-import { BUTTON_TEXTS, FILTER_PANEL } from '../../constants';
+import { BUTTON_TEXTS, FILTER_PANEL, LIST_TOOLBAR } from '../../constants';
 import { clickButton, pickSelectOption, inOrder } from '../antd';
 import { findPanel } from './panel';
 
@@ -22,3 +22,9 @@ export const applyFilters = async (
   );
   await clickButton(user, BUTTON_TEXTS.APPLY);
 };
+
+/** What each filter chip in the list toolbar reads, in order. */
+export const filterChipLabels = (): string[] =>
+  screen
+    .getAllByRole('button', { name: LIST_TOOLBAR.REMOVE_CHIP_LABEL })
+    .map((remove) => remove.parentElement?.textContent ?? '');

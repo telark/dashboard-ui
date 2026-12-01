@@ -8,7 +8,7 @@ import {
 import { SearchInput } from '../../../../../../components/display/inputs';
 import { ToggleButton } from '../../../../../../components/display/buttons';
 import { ActionConfirmModal } from '../../../../../../components/display/modal';
-import { SLIDE_OUT, SPACING } from '../../../../../../constants';
+import { SLIDE_OUT } from '../../../../../../constants';
 import { USERS_CONSTANTS as UC } from '../../../constants';
 import { useManageUserGroupPanel } from '../../../hooks/panels/group/useManageUserGroupPanel';
 import { useDeassignUserGroup } from '../../../hooks/panels/group/useDeassignUserGroup';
@@ -20,9 +20,10 @@ import UserGroupSelectList from '../../../components/display/manage/group/UserGr
 import UserAssignedGroupsView from '../../../components/display/manage/group/UserAssignedGroupsView';
 import { CapitalizeFirstLetter } from '../../../../../../utils/helpers/format';
 import { filterBySearchTerm } from '../../../utils/search/filter';
+import { removalBlockedReason } from '../../../utils/assignment/blocked';
 import { ATTACHED_ROLES_CONSTANTS as ARC } from '../../../../groups/constants';
 import { useHasRoleAboveCaller } from '../../../../roles/hooks';
-import { useGrantConfirm } from '../../../../shared';
+import { AssignmentPanelBody, useGrantConfirm } from '../../../../shared';
 import type { User } from '../../../models';
 
 interface ManageUserGroupPanelProps {
@@ -64,11 +65,11 @@ const ManageUserGroupPanel: React.FC<ManageUserGroupPanelProps> = ({ open, onClo
 
   // Unchecking a current group is a removal, checking another is an add: each has its own rule.
   const addBlocked = canAddToGroup ? undefined : UC.LABELS.ACTIONS.ADD_TO_GROUP_DISABLED_TOOLTIP;
-  const removeBlocked = user?.bootstrap
-    ? UC.LABELS.ACTIONS.BOOTSTRAP_LOCKED_TOOLTIP
-    : canRemoveFromGroup
-      ? undefined
-      : UC.LABELS.ACTIONS.REMOVE_FROM_GROUP_DISABLED_TOOLTIP;
+  const removeBlocked = removalBlockedReason(
+    user?.bootstrap,
+    canRemoveFromGroup,
+    UC.LABELS.ACTIONS.REMOVE_FROM_GROUP_DISABLED_TOOLTIP,
+  );
   const hasRoleAboveCaller = useHasRoleAboveCaller();
   // Joining or leaving a group that carries a role above the caller changes that role's holders.
   const aboveCallerBlocked = useCallback(
@@ -123,12 +124,10 @@ const ManageUserGroupPanel: React.FC<ManageUserGroupPanelProps> = ({ open, onClo
 
   // Joining a group grants every role it carries.
   const submitGroups = (values: Record<string, unknown>) => {
-    const added = ((values.groupRefs as string[] | undefined) ?? []).filter(
-      (id) => !initialSelectedGroups.includes(id),
+    const added = new Set(
+      (values.groupRefs as string[]).filter((id) => !initialSelectedGroups.includes(id)),
     );
-    const roleIds = (groups ?? [])
-      .filter((g) => added.includes(g.id))
-      .flatMap((g) => g.roleRefs ?? []);
+    const roleIds = groups.filter((g) => added.has(g.id)).flatMap((g) => g.roleRefs ?? []);
     return confirmGrant(roleIds, CapitalizeFirstLetter(user.fullname || user.username), () =>
       handleSubmit(values),
     );
@@ -148,60 +147,42 @@ const ManageUserGroupPanel: React.FC<ManageUserGroupPanelProps> = ({ open, onClo
           <ExpandPanelButton expanded={expanded} onToggle={() => setExpanded((prev) => !prev)} />
         }
         formContent={
-          <div style={{ display: 'flex', flexDirection: 'column', gap: SPACING.MD, width: '100%' }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: SPACING.MD,
-                width: '100%',
-                boxSizing: 'border-box',
-                margin: SPACING.NONE,
-                padding: SPACING.NONE,
-              }}
-            >
-              <SearchInput
-                value={searchTerm}
-                onChange={setSearchTerm}
-                placeholder={UC.LABELS.PANELS.MANAGE_GROUP.SEARCH_PLACEHOLDER}
-                minWidth={300}
-              />
-              <ToggleButton
-                active={showAssignedOnly}
-                onClick={handleToggleAssignedOnly}
-                label={UC.LABELS.PANELS.MANAGE_GROUP.SHOW_ASSIGNED_BUTTON}
-                icon={<CheckCircleOutlined />}
-                tooltip={UC.LABELS.PANELS.MANAGE_GROUP.SHOW_ASSIGNED_TOOLTIP}
-              />
-            </div>
-            <div
-              style={{
-                width: '100%',
-                margin: SPACING.NONE,
-                padding: SPACING.NONE,
-                boxSizing: 'border-box',
-              }}
-            >
-              {showAssignedOnly ? (
-                <UserAssignedGroupsView
-                  assignedGroupIds={filteredAssignedGroupIds}
-                  allGroups={groups}
-                  loading={groupsLoading}
-                  onDeassignClick={openDeassignModal}
-                  deassignDisabledReason={(group) => removeBlocked ?? aboveCallerBlocked(group.id)}
+          <AssignmentPanelBody
+            toolbar={
+              <>
+                <SearchInput
+                  value={searchTerm}
+                  onChange={setSearchTerm}
+                  placeholder={UC.LABELS.PANELS.MANAGE_GROUP.SEARCH_PLACEHOLDER}
+                  minWidth={300}
                 />
-              ) : (
-                <UserGroupSelectList
-                  groups={filteredGroups}
-                  loading={groupsLoading}
-                  allGroups={groups}
-                  blockedReason={blockedReason}
+                <ToggleButton
+                  active={showAssignedOnly}
+                  onClick={handleToggleAssignedOnly}
+                  label={UC.LABELS.PANELS.MANAGE_GROUP.SHOW_ASSIGNED_BUTTON}
+                  icon={<CheckCircleOutlined />}
+                  tooltip={UC.LABELS.PANELS.MANAGE_GROUP.SHOW_ASSIGNED_TOOLTIP}
                 />
-              )}
-            </div>
-          </div>
+              </>
+            }
+          >
+            {showAssignedOnly ? (
+              <UserAssignedGroupsView
+                assignedGroupIds={filteredAssignedGroupIds}
+                allGroups={groups}
+                loading={groupsLoading}
+                onDeassignClick={openDeassignModal}
+                deassignDisabledReason={(group) => removeBlocked ?? aboveCallerBlocked(group.id)}
+              />
+            ) : (
+              <UserGroupSelectList
+                groups={filteredGroups}
+                loading={groupsLoading}
+                allGroups={groups}
+                blockedReason={blockedReason}
+              />
+            )}
+          </AssignmentPanelBody>
         }
         onSubmit={submitGroups}
         onCancel={onClose}

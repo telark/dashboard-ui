@@ -62,12 +62,16 @@ const RoleList: React.FC<RoleListProps> = ({ roles, loading, allRoles, blockedRe
     );
   }
 
-  if (loading) {
-    return <div style={ARC.LIST.EMPTY_STATE}>{GC.LABELS.MESSAGES.LOADING_ROLES}</div>;
-  }
-
-  if (!roles || roles.length === 0) {
-    return <div style={ARC.LIST.EMPTY_STATE}>{GC.LABELS.MESSAGES.NO_ROLES_AVAILABLE}</div>;
+  if (loading || !roles?.length) {
+    // The field stays registered without options to show, or a save would send an empty list.
+    return (
+      <>
+        <Form.Item name="roleRefs" noStyle />
+        <div style={ARC.LIST.EMPTY_STATE}>
+          {loading ? GC.LABELS.MESSAGES.LOADING_ROLES : GC.LABELS.MESSAGES.NO_ROLES_AVAILABLE}
+        </div>
+      </>
+    );
   }
 
   return (

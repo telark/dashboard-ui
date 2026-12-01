@@ -4,7 +4,7 @@ import { SlideOutPanel } from '../../../../../components/display/panels/slide-ou
 import { SearchInput } from '../../../../../components/display/inputs';
 import { USERS_CONSTANTS as UC } from '../../constants';
 import UserFormFields from '../../components/display/shared/UserFormFields';
-import UserRoleSelectList from '../../components/display/manage/role/UserRoleSelectList';
+import RoleList from '../../../groups/components/display/role/RoleList';
 import { useCreateUserPanel } from '../../hooks/panels/user/useCreateUserPanel';
 import { useRoles } from '../../../roles/hooks';
 import { ACTION_PERMISSIONS, usePermission } from '../../../../auth/hooks';
@@ -66,7 +66,7 @@ const CreateUserPanel: React.FC<CreateUserPanelProps> = ({ open, onClose, form }
                   block
                 />
               ) : null}
-              <UserRoleSelectList
+              <RoleList
                 roles={filteredRoles}
                 loading={rolesLoading}
                 allRoles={roles}

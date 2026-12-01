@@ -8,7 +8,7 @@ import {
 import { SearchInput } from '../../../../../components/display/inputs';
 import { ToggleButton } from '../../../../../components/display/buttons';
 import { ActionConfirmModal } from '../../../../../components/display/modal';
-import { SLIDE_OUT, SPACING } from '../../../../../constants';
+import { SLIDE_OUT } from '../../../../../constants';
 import { useAttachMemberPanel, useDeassignGroupMember } from '../../hooks';
 import {
   usePermission,
@@ -22,7 +22,7 @@ import { useHasRoleAboveCaller, useRoles } from '../../../roles/hooks';
 import { USERS_CONSTANTS as UC } from '../../../users/constants';
 import { filterBySearchTerm } from '../../../users/utils/search/filter';
 import { CapitalizeFirstLetter } from '../../../../../utils/helpers/format';
-import { formatList, useGrantConfirm } from '../../../shared';
+import { AssignmentPanelBody, formatList, useGrantConfirm } from '../../../shared';
 
 const PANEL_WIDTH = 600;
 const PANEL_WIDTH_EXPANDED = 900;
@@ -167,60 +167,42 @@ const AttachMemberPanel: React.FC<AttachMemberPanelProps> = ({ open, onClose, gr
           <ExpandPanelButton expanded={expanded} onToggle={() => setExpanded((prev) => !prev)} />
         }
         formContent={
-          <div style={{ display: 'flex', flexDirection: 'column', gap: SPACING.MD, width: '100%' }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: SPACING.MD,
-                width: '100%',
-                boxSizing: 'border-box',
-                margin: SPACING.NONE,
-                padding: SPACING.NONE,
-              }}
-            >
-              <SearchInput
-                value={searchTerm}
-                onChange={setSearchTerm}
-                placeholder={GC.LABELS.PANELS.ASSIGN_MEMBERS.SEARCH_PLACEHOLDER}
-                minWidth={300}
-              />
-              <ToggleButton
-                active={showAssignedOnly}
-                onClick={handleToggleAssignedOnly}
-                label={GC.LABELS.PANELS.ASSIGN_MEMBERS.SHOW_ASSIGNED_BUTTON}
-                icon={<CheckCircleOutlined />}
-                tooltip={GC.LABELS.PANELS.ASSIGN_MEMBERS.SHOW_ASSIGNED_TOOLTIP}
-              />
-            </div>
-            <div
-              style={{
-                width: '100%',
-                margin: SPACING.NONE,
-                padding: SPACING.NONE,
-                boxSizing: 'border-box',
-              }}
-            >
-              {showAssignedOnly ? (
-                <GroupAssignedMembersView
-                  assignedUserIds={filteredAssignedUserIds}
-                  allUsers={allUsers}
-                  loading={usersLoading}
-                  onDeassignClick={openDeassignModal}
-                  deassignDisabledReason={(user) => removeBlockedFor(user.id)}
+          <AssignmentPanelBody
+            toolbar={
+              <>
+                <SearchInput
+                  value={searchTerm}
+                  onChange={setSearchTerm}
+                  placeholder={GC.LABELS.PANELS.ASSIGN_MEMBERS.SEARCH_PLACEHOLDER}
+                  minWidth={300}
                 />
-              ) : (
-                <MemberList
-                  users={filteredUsers}
-                  loading={usersLoading}
-                  allUsers={allUsers}
-                  blockedReason={blockedReason}
+                <ToggleButton
+                  active={showAssignedOnly}
+                  onClick={handleToggleAssignedOnly}
+                  label={GC.LABELS.PANELS.ASSIGN_MEMBERS.SHOW_ASSIGNED_BUTTON}
+                  icon={<CheckCircleOutlined />}
+                  tooltip={GC.LABELS.PANELS.ASSIGN_MEMBERS.SHOW_ASSIGNED_TOOLTIP}
                 />
-              )}
-            </div>
-          </div>
+              </>
+            }
+          >
+            {showAssignedOnly ? (
+              <GroupAssignedMembersView
+                assignedUserIds={filteredAssignedUserIds}
+                allUsers={allUsers}
+                loading={usersLoading}
+                onDeassignClick={openDeassignModal}
+                deassignDisabledReason={(user) => removeBlockedFor(user.id)}
+              />
+            ) : (
+              <MemberList
+                users={filteredUsers}
+                loading={usersLoading}
+                allUsers={allUsers}
+                blockedReason={blockedReason}
+              />
+            )}
+          </AssignmentPanelBody>
         }
         onSubmit={submitMembers}
         onCancel={onClose}

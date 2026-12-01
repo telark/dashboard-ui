@@ -4,11 +4,9 @@ import {
   SlideOutPanel,
   ExpandPanelButton,
 } from '../../../../../components/display/panels/slide-out';
-import { FilterPanel } from '../../../../../components/display/panels/filter';
-import { FilterButton, ToggleButton } from '../../../../../components/display/buttons';
-import { SearchInput } from '../../../../../components/display/inputs';
+import { ToggleButton } from '../../../../../components/display/buttons';
 import ActionConfirmModal from '../../../../../components/display/modal/confirm/ActionConfirmModal';
-import { SLIDE_OUT, SPACING } from '../../../../../constants';
+import { SLIDE_OUT } from '../../../../../constants';
 import { useAttachRolePanel, useDeassignGroupRole } from '../../hooks';
 import {
   usePermission,
@@ -16,23 +14,20 @@ import {
 } from '../../../../../features/auth/hooks/permissions/permissionEngine';
 import RoleList from '../../components/display/role/RoleList';
 import AssignedRolesView from '../../components/display/role/AssignedRolesView';
+import RolePanelToolbar from '../../components/display/role/RolePanelToolbar';
 import type { Group } from '../../models';
-import { buildAttachRoleFilterFields } from '../../config/attachRoleFilterConfig';
-import { applyRoleFilters } from '../../utils';
-import { useRoleCategoryOptions } from '../../hooks/categories/useRoleCategoryOptions';
+import { useRoleFilterPanel } from '../../hooks/filter/useRoleFilterPanel';
 import { GROUPS_CONSTANTS as GC, ATTACHED_ROLES_CONSTANTS as ARC } from '../../constants';
 import { useHasRoleAboveCaller } from '../../../roles/hooks';
 import { filterBySearchTerm } from '../../../users/utils/search/filter';
-import { USERS_CONSTANTS as UC } from '../../../users/constants';
 import { CapitalizeFirstLetter } from '../../../../../utils/helpers/format';
 import { CheckCircleOutlined } from '@ant-design/icons';
-import { useGrantConfirm } from '../../../shared';
+import { AssignmentPanelBody, useGrantConfirm } from '../../../shared';
 
 type ActiveView = 'select' | 'assigned';
 
 const PANEL_WIDTH = 650;
 const PANEL_WIDTH_EXPANDED = 960;
-const FILTER_PANEL_WIDTH = 480;
 
 interface AttachRolePanelProps {
   open: boolean;
@@ -44,13 +39,9 @@ const AttachRolePanel: React.FC<AttachRolePanelProps> = ({ open, onClose, group 
   const [form] = Form.useForm();
   const watchedRoles = Form.useWatch('roleRefs', form);
   const currentSelectedRoles = useMemo(() => (watchedRoles as string[]) || [], [watchedRoles]);
-  const [filterPanelOpen, setFilterPanelOpen] = useState(false);
-  const [appliedFilters, setAppliedFilters] = useState<Record<string, unknown>>({});
   const [searchTerm, setSearchTerm] = useState('');
   const [activeView, setActiveView] = useState<ActiveView>('select');
   const [expanded, setExpanded] = useState(false);
-
-  const { categoryOptions } = useRoleCategoryOptions();
 
   const {
     currentGroup,
@@ -106,15 +97,14 @@ const AttachRolePanel: React.FC<AttachRolePanelProps> = ({ open, onClose, group 
     handleConfirmDeassign,
   } = useDeassignGroupRole({ group: currentGroup, form });
 
-  const filterFields = useMemo(
-    () => buildAttachRoleFilterFields(categoryOptions),
-    [categoryOptions],
-  );
-
-  const filteredRoles = useMemo(
-    () => applyRoleFilters(baseFilteredRoles, appliedFilters, searchTerm),
-    [baseFilteredRoles, appliedFilters, searchTerm],
-  );
+  const {
+    filteredRoles,
+    filterPanelOpen,
+    openFilterPanel,
+    closeFilterPanel,
+    panelOffsetX,
+    filterPanel,
+  } = useRoleFilterPanel(baseFilteredRoles, searchTerm);
 
   const assignedRoleIdsForView = useMemo(() => {
     if (currentSelectedRoles.length > 0) return currentSelectedRoles;
@@ -128,22 +118,9 @@ const AttachRolePanel: React.FC<AttachRolePanelProps> = ({ open, onClose, group 
     });
   }, [assignedRoleIdsForView, searchTerm, allRoles]);
 
-  const handleFilterChange = (filters: Record<string, unknown>) => {
-    setAppliedFilters(filters);
-  };
-
-  const handleFilterApply = (filters: Record<string, unknown>) => {
-    setAppliedFilters(filters);
-    setFilterPanelOpen(false);
-  };
-
-  const handleFilterReset = () => {
-    setAppliedFilters({});
-  };
-
   const handleToggleAssigned = () => {
     setActiveView((prev) => (prev === 'assigned' ? 'select' : 'assigned'));
-    setFilterPanelOpen(false);
+    closeFilterPanel();
   };
 
   const isReadOnlyView = activeView === 'assigned';
@@ -160,35 +137,19 @@ const AttachRolePanel: React.FC<AttachRolePanelProps> = ({ open, onClose, group 
           CapitalizeFirstLetter(currentGroup.name),
         )}
         width={panelWidth}
-        offsetX={filterPanelOpen ? FILTER_PANEL_WIDTH : 0}
+        offsetX={panelOffsetX}
         headerExtra={
           <ExpandPanelButton expanded={expanded} onToggle={() => setExpanded((prev) => !prev)} />
         }
         formContent={
-          <div style={{ display: 'flex', flexDirection: 'column', gap: SPACING.MD, width: '100%' }}>
-            {canViewRoles ? (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: SPACING.MD,
-                  width: '100%',
-                  boxSizing: 'border-box',
-                  margin: SPACING.NONE,
-                  padding: SPACING.NONE,
-                }}
-              >
-                <SearchInput
-                  value={searchTerm}
-                  onChange={setSearchTerm}
-                  placeholder={UC.LABELS.PANELS.MANAGE_ROLE.SEARCH_PLACEHOLDER}
-                  minWidth={ARC.SEARCH_MIN_WIDTH}
-                  block
-                />
-                <div
-                  style={{ display: 'flex', alignItems: 'center', gap: SPACING.XS, flexShrink: 0 }}
+          <AssignmentPanelBody
+            toolbar={
+              canViewRoles ? (
+                <RolePanelToolbar
+                  searchTerm={searchTerm}
+                  onSearchChange={setSearchTerm}
+                  onFilterClick={openFilterPanel}
+                  filterDisabled={filterPanelOpen || isReadOnlyView}
                 >
                   <ToggleButton
                     active={activeView === 'assigned'}
@@ -197,43 +158,31 @@ const AttachRolePanel: React.FC<AttachRolePanelProps> = ({ open, onClose, group 
                     icon={<CheckCircleOutlined />}
                     tooltip={GC.LABELS.PANELS.ATTACH_ROLES.SHOW_ASSIGNED_TOOLTIP}
                   />
-                  <FilterButton
-                    onClick={() => setFilterPanelOpen(true)}
-                    disabled={filterPanelOpen || isReadOnlyView}
-                  />
-                </div>
-              </div>
-            ) : null}
-            <div
-              style={{
-                width: '100%',
-                margin: SPACING.NONE,
-                padding: SPACING.NONE,
-                boxSizing: 'border-box',
-              }}
-            >
-              {activeView === 'assigned' && (
-                <AssignedRolesView
-                  assignedRoleIds={filteredAssignedRoleIds}
-                  allRoles={allRoles}
-                  loading={rolesLoading}
-                  onDeassignClick={openDeassignModal}
-                  deassignDisabledReason={(role) =>
-                    removeBlocked ??
-                    (hasRoleAboveCaller([role.id]) ? ARC.TOOLTIPS.EXCEEDS_OWN_ACCESS : undefined)
-                  }
-                />
-              )}
-              {activeView === 'select' && (
-                <RoleList
-                  roles={filteredRoles}
-                  loading={rolesLoading}
-                  allRoles={allRoles}
-                  blockedReason={blockedReason}
-                />
-              )}
-            </div>
-          </div>
+                </RolePanelToolbar>
+              ) : null
+            }
+          >
+            {activeView === 'assigned' && (
+              <AssignedRolesView
+                assignedRoleIds={filteredAssignedRoleIds}
+                allRoles={allRoles}
+                loading={rolesLoading}
+                onDeassignClick={openDeassignModal}
+                deassignDisabledReason={(role) =>
+                  removeBlocked ??
+                  (hasRoleAboveCaller([role.id]) ? ARC.TOOLTIPS.EXCEEDS_OWN_ACCESS : undefined)
+                }
+              />
+            )}
+            {activeView === 'select' && (
+              <RoleList
+                roles={filteredRoles}
+                loading={rolesLoading}
+                allRoles={allRoles}
+                blockedReason={blockedReason}
+              />
+            )}
+          </AssignmentPanelBody>
         }
         onSubmit={(values) =>
           confirmGrant(
@@ -251,15 +200,7 @@ const AttachRolePanel: React.FC<AttachRolePanelProps> = ({ open, onClose, group 
         form={form}
         initialValues={{ roleRefs: initialSelectedRoles }}
       />
-      <FilterPanel
-        open={filterPanelOpen}
-        onClose={() => setFilterPanelOpen(false)}
-        width={FILTER_PANEL_WIDTH}
-        fields={filterFields}
-        onFilterChange={handleFilterChange}
-        onApply={handleFilterApply}
-        onReset={handleFilterReset}
-      />
+      {filterPanel}
       <ActionConfirmModal
         open={deassignModalOpen}
         onClose={closeDeassignModal}

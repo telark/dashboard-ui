@@ -7,6 +7,7 @@ import {
   currentLocation,
   permissionsSeed,
   renderApp,
+  seedWithoutScope,
   type StoreSeed,
   mockServerError,
 } from '../../../test';
@@ -54,13 +55,6 @@ const openDashboard = (
   mockHomeLists(applications, plans, storage);
   mockInsightsApi(insights);
   return renderDashboard(seed);
-};
-
-const seedWithoutScope = (scope: string): StoreSeed => {
-  const seed = permissionsSeed();
-  const scopeIndex = { ...seed.permissions?.scopeIndex };
-  delete scopeIndex[scope];
-  return { ...seed, permissions: { ...seed.permissions, scopeIndex } };
 };
 
 describe('home dashboard', () => {

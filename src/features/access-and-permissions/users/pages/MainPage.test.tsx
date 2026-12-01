@@ -1,14 +1,15 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { Endpoints } from '../../../../constants';
-import { permissionsSeed, searchList } from '../../../../test';
+import { mockEmptyEndpoint, permissionsSeed, searchList } from '../../../../test';
 import {
+  confirmDialog,
   describeAccessPage,
   filterThenClear,
   findRow,
   standardDeleteFlows,
 } from '../../../../test/contracts/accessPage';
-import { mockUsersPage, renderUsers } from '../../../../test/helpers/accessPages';
+import { mockUsersPage, renderUserRow, renderUsers } from '../../../../test/helpers/accessPages';
 import { buildUser } from '../../../../test/factories/users';
 import { signIn } from '../../../../test/helpers/session';
 import type { User } from '../models';
@@ -113,5 +114,18 @@ describe('users page filters', () => {
     expect(
       await filterThenClear(user, L.FILTER.STATUS_OPTIONS.INACTIVE, active.username),
     ).toBeInTheDocument();
+  });
+});
+
+describe('users page delete', () => {
+  it('names a member without a full name by username once deleted', async () => {
+    const target = buildUser({ fullname: '' });
+    mockEmptyEndpoint('auth', Endpoints.USERS.CLEANUP(target.id));
+    const { user, row } = await renderUserRow(target);
+
+    await user.click(within(row).getByLabelText(L.ACTIONS.DELETE));
+    await confirmDialog(user, L.ACTIONS.DELETE_MODAL_TITLE, L.ACTIONS.DELETE_MODAL_OK);
+
+    expect(await screen.findByText(L.MESSAGES.DELETED(target.username))).toBeInTheDocument();
   });
 });

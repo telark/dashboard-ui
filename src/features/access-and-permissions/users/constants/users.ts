@@ -25,7 +25,6 @@ export const USERS_CONSTANTS = {
       ONLY_SELF_TITLE: 'No other members to show',
       ONLY_SELF_DESCRIPTION:
         'You can see only your own account. Ask an admin for access to other members.',
-      NO_ROLES_AVAILABLE: 'No roles available',
       NO_GROUPS_AVAILABLE: 'No groups available',
       NO_GROUP_ROLES: 'No roles inherited from groups',
       ROLE_INHERITED_FROM_GROUP: (groupNames: string) => `Inherited from ${groupNames}`,

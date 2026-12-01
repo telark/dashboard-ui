@@ -50,12 +50,16 @@ const MemberList: React.FC<MemberListProps> = ({
     [form, allUsers, users, currentSelectedUsers, fieldName],
   );
 
-  if (loading) {
-    return <div style={AMC.LIST.EMPTY_STATE}>{GC.LABELS.MESSAGES.LOADING_MEMBERS}</div>;
-  }
-
-  if (!users || users.length === 0) {
-    return <div style={AMC.LIST.EMPTY_STATE}>{GC.LABELS.MESSAGES.NO_MEMBERS_AVAILABLE}</div>;
+  if (loading || !users?.length) {
+    // The field stays registered without options to show, or a save would send an empty list.
+    return (
+      <>
+        <Form.Item name={fieldName} noStyle />
+        <div style={AMC.LIST.EMPTY_STATE}>
+          {loading ? GC.LABELS.MESSAGES.LOADING_MEMBERS : GC.LABELS.MESSAGES.NO_MEMBERS_AVAILABLE}
+        </div>
+      </>
+    );
   }
 
   const filteredSelectedUsers = (currentSelectedUsers as string[]).filter((userId) =>
