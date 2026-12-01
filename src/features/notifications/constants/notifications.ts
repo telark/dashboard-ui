@@ -33,6 +33,7 @@ export const NOTIFICATIONS_TEXTS = {
   CLEAR_ALL: 'Clear all',
   MARK_READ: 'Mark as read',
   DELETE: 'Delete',
-  UNREAD: 'Unread',
+  // An unread row's name: the dot that shows it is decoration.
+  UNREAD_LABEL: (title: string) => `Unread, ${title}`,
   BELL_UNREAD_NOUN: 'unread notification',
 } as const;

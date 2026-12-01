@@ -25,6 +25,7 @@ import {
   CARD_TEXTS,
   CARD_TITLE_COLUMN_STYLE,
   CARD_TITLE_STYLE,
+  CLICK_TARGET_INSET,
   DEFAULT_COLORS,
   EMPTY_VALUE,
   STATUS_COLORS,
@@ -47,6 +48,7 @@ import {
 import { CardChipSection, CardTagList } from '../../../../../../components/display/card';
 import { HealthIndicator } from '../../../../../../components/display/details';
 import TimeAgo from '../../../../../../components/display/time/TimeAgo';
+import ClickTargetButton from '../../../../../../components/display/buttons/ClickTargetButton';
 import TimeRemaining from '../../../../../../components/display/time/TimeRemaining';
 import { toTimestamp } from '../../../../../../utils/shared/time';
 import type { AppDispatch } from '../../../../../../store';
@@ -533,18 +535,10 @@ const ProtectionPlanCard: React.FC<ProtectionPlanCardProps> = memo(({ plan, onOp
 
   return (
     <div
-      role="button"
-      tabIndex={0}
+      role="none"
       onClick={() => {
         if (navigationBlocked) return;
         onOpen(detailsPath);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          if (navigationBlocked) return;
-          e.preventDefault();
-          onOpen(detailsPath);
-        }
       }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
@@ -556,6 +550,11 @@ const ProtectionPlanCard: React.FC<ProtectionPlanCardProps> = memo(({ plan, onOp
         gap: CARD_LAYOUT.BLOCK_GAP_PX,
       }}
     >
+      <ClickTargetButton
+        label={plan.name}
+        inset={CLICK_TARGET_INSET.BORDER}
+        borderRadius={CARD_LAYOUT.RADIUS_PX}
+      />
       {/* Header: the name beside phase, health and actions, then the description and tags under
           both, so the corner never squeezes them into a stack. */}
       <div style={CARD_TITLE_COLUMN_STYLE}>

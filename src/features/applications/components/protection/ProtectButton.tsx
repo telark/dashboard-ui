@@ -50,8 +50,6 @@ const ProtectButton: React.FC<{ application: Application }> = ({ application }) 
         icon={<SafetyCertificateOutlined />}
         aria-disabled={!canCreate}
         onClick={handleClick}
-        // Cards open their app on Enter: this one is the button's own.
-        onKeyDown={(e) => e.stopPropagation()}
         style={canCreate ? BUTTON_STYLE : DISABLED_STYLE}
       >
         {APPLICATION_CARD.COVERAGE.PROTECT}

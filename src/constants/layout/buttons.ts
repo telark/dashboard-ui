@@ -31,6 +31,13 @@ export const TOOLTIP_TEXT_BUTTON = {
   cursor: 'inherit',
 } as const;
 
+// A row's click target (`ClickTargetButton`) covers the row's border box, its 1px border included,
+// so its focus ring traces the row's outer edge.
+export const CLICK_TARGET_INSET = {
+  BORDER: -1,
+  BOTTOM_BORDER: '0 0 -1px',
+} as const;
+
 // Spacing between toolbar items, and between a toolbar and its neighbors, so
 // the run of buttons reads as one evenly spaced group.
 export const TOOLBAR_ITEM_GAP = 6;

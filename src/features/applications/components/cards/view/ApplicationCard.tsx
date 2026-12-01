@@ -6,6 +6,7 @@ import {
   APP_ROUTES,
   CARD_LAYOUT,
   CARD_TEXTS,
+  CLICK_TARGET_INSET,
   DEFAULT_COLORS,
   EMPTY_VALUE,
   LIST_TOOLBAR,
@@ -25,6 +26,7 @@ import {
   PLAN_LINK_STYLE,
 } from '../../../constants';
 import TimeAgo from '../../../../../components/display/time/TimeAgo';
+import ClickTargetButton from '../../../../../components/display/buttons/ClickTargetButton';
 import { NO_PERMISSION_CONSTANTS } from '../../../../../components/shared';
 import { getApplicationProtection } from '../../../utils/coverage';
 import ProtectButton from '../../protection/ProtectButton';
@@ -37,10 +39,6 @@ interface ApplicationCardProps {
   selected?: boolean;
   onToggleSelect?: (name: string, checked: boolean) => void;
   coverage?: ApplicationCoverage;
-}
-
-function isActivateKey(e: React.KeyboardEvent<HTMLDivElement>): boolean {
-  return e.key === 'Enter' || e.key === ' ';
 }
 
 const { STATS, COVERAGE } = APPLICATION_CARD;
@@ -128,9 +126,8 @@ const PlanLine: React.FC<{ application: Application; coverage: ApplicationCovera
         to={planPath}
         title={first.name}
         style={PLAN_LINK_STYLE}
-        // The card opens its app on click and Enter: the link's own go to the plan.
+        // The card opens its app on click: the link's own goes to the plan.
         onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.stopPropagation()}
       >
         {first.name}
       </Link>
@@ -205,21 +202,11 @@ const ApplicationCard: React.FC<ApplicationCardProps> = memo(
 
     return (
       <div
-        role="button"
-        tabIndex={0}
+        role="none"
         className={bulkMode ? LIST_TOOLBAR.BULK_SELECT_CLASS : undefined}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         onClick={() => {
-          if (bulkMode) {
-            onToggleSelect?.(application.name, !selected);
-            return;
-          }
-          navigate(detailsPath);
-        }}
-        onKeyDown={(e) => {
-          if (!isActivateKey(e)) return;
-          e.preventDefault();
           if (bulkMode) {
             onToggleSelect?.(application.name, !selected);
             return;
@@ -234,6 +221,11 @@ const ApplicationCard: React.FC<ApplicationCardProps> = memo(
           gap: CARD_LAYOUT.BLOCK_GAP_PX,
         }}
       >
+        <ClickTargetButton
+          label={application.displayName || application.name}
+          inset={CLICK_TARGET_INSET.BORDER}
+          borderRadius={CARD_LAYOUT.RADIUS_PX}
+        />
         <ApplicationCardHeader
           application={application}
           onEditApplication={onEditApplication}

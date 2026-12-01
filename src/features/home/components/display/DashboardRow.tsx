@@ -2,6 +2,7 @@ import React, { memo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DEFAULT_COLORS, TIME_FORMATS, FONT_WEIGHT, MOTION } from '../../../../constants';
 import TimeAgo from '../../../../components/display/time/TimeAgo';
+import ClickTargetButton from '../../../../components/display/buttons/ClickTargetButton';
 import {
   HOME_DASHBOARD_LAYOUT as L,
   HOME_DASHBOARD_STYLES as S,
@@ -27,13 +28,6 @@ const rowDetails = (meta: DashboardRowProps['meta'], time: DashboardRowProps['ti
   );
 };
 
-const onActivateKey = (e: React.KeyboardEvent, activate: () => void) => {
-  if (e.key === 'Enter' || e.key === ' ') {
-    e.preventDefault();
-    activate();
-  }
-};
-
 const DashboardRow: React.FC<DashboardRowProps> = memo(
   ({ dotColor, title, meta, time, to, inline = false }) => {
     const navigate = useNavigate();
@@ -46,14 +40,13 @@ const DashboardRow: React.FC<DashboardRowProps> = memo(
 
     return (
       <div
-        role={interactive ? 'button' : undefined}
-        tabIndex={interactive ? 0 : undefined}
+        role="none"
         onClick={open}
-        onKeyDown={(e) => onActivateKey(e, open)}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         // 120ms: the row's hover fade sits below FAST_MS.
         style={{
+          position: 'relative',
           display: 'flex',
           alignItems: 'center',
           gap: L.BOX_ICON_GAP_PX,
@@ -66,6 +59,7 @@ const DashboardRow: React.FC<DashboardRowProps> = memo(
           transition: `background 120ms ${MOTION.EASE}`,
         }}
       >
+        {interactive ? <ClickTargetButton label={title} borderRadius={L.ROW_RADIUS_PX} /> : null}
         {/* As wide as the header icon, so the dot sits under it and the text under the title. */}
         <span
           style={{ display: 'inline-flex', justifyContent: 'center', width: L.BOX_ICON_SIZE_PX }}

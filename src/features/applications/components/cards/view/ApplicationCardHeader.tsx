@@ -184,7 +184,6 @@ const ApplicationCardHeader: React.FC<ApplicationCardHeaderProps> = memo(
                 role="none"
                 style={{ display: 'inline-flex', alignItems: 'center' }}
                 onClick={(e) => e.stopPropagation()}
-                onKeyDown={(e) => e.stopPropagation()}
               >
                 <Checkbox
                   checked={selected}
