@@ -113,10 +113,11 @@ describe('small helpers', () => {
   });
 
   it.each([
-    ['delete', 'x', 'role', 'Are you sure you want to delete role '],
-    ['delete', 'x', undefined, 'Are you sure you want to delete '],
-  ])('buildConfirmMessage(%j, %j, %j)', (action, name, type, expected) => {
-    expect(buildConfirmMessage(action, name, type)).toBe(expected);
+    ['delete', 'role', 'Are you sure you want to delete role '],
+    ['delete', undefined, 'Are you sure you want to delete '],
+    ['Remove', 'role', 'Are you sure you want to remove role '],
+  ])('buildConfirmMessage(%j, %j)', (action, type, expected) => {
+    expect(buildConfirmMessage(action, type)).toBe(expected);
   });
 
   it('searches every field and ignores a blank term', () => {

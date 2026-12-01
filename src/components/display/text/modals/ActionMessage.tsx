@@ -26,7 +26,7 @@ const ActionMessage: React.FC<ActionMessageProps> = ({
 
   return (
     <>
-      {buildConfirmMessage(action, resourceName, resourceType)}
+      {buildConfirmMessage(action, resourceType)}
       <span style={MODAL_CHROME.RESOURCE_NAME}>{resourceName}</span>?
     </>
   );
