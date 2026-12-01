@@ -33,6 +33,7 @@ import TimeAgo from '../../../components/display/time/TimeAgo';
 import { useElementWidth } from '../../../hooks/layout';
 import { useSortState } from '../../../utils/layout/sort';
 import type { PageLayoutConfig } from '../../../interfaces/layout/page';
+import type { ToolbarButtonConfig } from '../../../interfaces/layout/toolbar';
 import { CATEGORIES_CONSTANTS as CC } from '../../access-and-permissions/categories/constants';
 import { useCategories } from '../../access-and-permissions/categories/hooks';
 import { ACTION_PERMISSIONS, usePermission } from '../../auth/hooks/permissions/permissionEngine';
@@ -65,6 +66,7 @@ import {
 } from './InsightsTable';
 import SeverityPills, { type SeverityPill } from './SeverityPills';
 import type {
+  ClusterInsightsPage,
   ClusterInsightsQuery,
   InsightCategory,
   InsightGroup,
@@ -294,6 +296,64 @@ const EmptyInsights: React.FC<{
     />
   );
 };
+
+// The tabs, and how much of a capped list the page shows.
+const TabsRow: React.FC<{
+  tabs: React.ReactNode;
+  page: ClusterInsightsPage | null;
+  rowRef: (element: HTMLDivElement | null) => void;
+}> = ({ tabs, page, rowRef }) => (
+  <div
+    ref={rowRef}
+    style={{
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: SPACING.MD,
+    }}
+  >
+    {tabs}
+    {page && page.total > page.items.length ? (
+      <span style={mutedStyle}>
+        {P.CAPPED.replace('{shown}', String(page.items.length)).replace(
+          '{total}',
+          String(page.total),
+        )}
+      </span>
+    ) : null}
+  </div>
+);
+
+// A valid ?app= shows as a removable chip, and the toolbar compacts sooner to leave it room.
+const appFilterToolbar = (appFilter: string) =>
+  validApp(appFilter)
+    ? {
+        compactWidth: CLUSTER_INSIGHTS.TOOLBAR_COMPACT_WIDTH_APP,
+        filterChips: [
+          {
+            key: CLUSTER_INSIGHTS.APP_PARAM,
+            value: appFilter,
+            label: `${P.APP_CHIP}: ${appFilter}`,
+          },
+        ],
+      }
+    : { compactWidth: CLUSTER_INSIGHTS.TOOLBAR_COMPACT_WIDTH, filterChips: [] };
+
+const selectButton = (
+  bulkMode: boolean,
+  canBulk: boolean,
+  onClick: () => void,
+): ToolbarButtonConfig => ({
+  key: 'select',
+  label: bulkMode ? P.SELECT_ACTIVE : P.SELECT,
+  icon: <CheckSquareOutlined />,
+  variant: 'ghost',
+  iconOnly: !bulkMode,
+  active: bulkMode,
+  disabled: !canBulk,
+  tooltip: canBulk ? undefined : P.BULK_NOT_ALLOWED,
+  onClick,
+});
 
 interface Props {
   tab: InsightsTab;
@@ -730,43 +790,12 @@ const ClusterInsightsView: React.FC<Props> = memo(({ tab, active, tabs, appNote,
   const config: PageLayoutConfig<InsightListItem> = {
     title: P.TITLE,
     subtitle: P.SUBTITLE,
-    tabs: (
-      <div
-        ref={ref}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: SPACING.MD,
-        }}
-      >
-        {tabs}
-        {page && page.total > page.items.length ? (
-          <span style={mutedStyle}>
-            {P.CAPPED.replace('{shown}', String(page.items.length)).replace(
-              '{total}',
-              String(page.total),
-            )}
-          </span>
-        ) : null}
-      </div>
-    ),
+    tabs: <TabsRow tabs={tabs} page={page} rowRef={ref} />,
     listToolbar: {
       totalCount: page ? total : undefined,
       countSuffix: category === 'incident' ? P.INCIDENTS_SUFFIX : P.RECOMMENDATIONS_SUFFIX,
-      compactWidth: validApp(appFilter)
-        ? CLUSTER_INSIGHTS.TOOLBAR_COMPACT_WIDTH_APP
-        : CLUSTER_INSIGHTS.TOOLBAR_COMPACT_WIDTH,
+      ...appFilterToolbar(appFilter),
       onOpenFilters: () => setFilterPanelOpen(true),
-      filterChips: validApp(appFilter)
-        ? [
-            {
-              key: CLUSTER_INSIGHTS.APP_PARAM,
-              value: appFilter,
-              label: `${P.APP_CHIP}: ${appFilter}`,
-            },
-          ]
-        : [],
       filterNote: appNote,
       onRemoveFilterChip: () => {
         setParam(CLUSTER_INSIGHTS.APP_PARAM, null);
@@ -846,20 +875,10 @@ const ClusterInsightsView: React.FC<Props> = memo(({ tab, active, tabs, appNote,
                 },
               },
             },
-            {
-              key: 'select',
-              label: bulkMode ? P.SELECT_ACTIVE : P.SELECT,
-              icon: <CheckSquareOutlined />,
-              variant: 'ghost',
-              iconOnly: !bulkMode,
-              active: bulkMode,
-              disabled: !canBulk,
-              tooltip: canBulk ? undefined : P.BULK_NOT_ALLOWED,
-              onClick: () => {
-                setBulkRequested((on) => !on);
-                setSelectedKeys([]);
-              },
-            },
+            selectButton(bulkMode, canBulk, () => {
+              setBulkRequested((on) => !on);
+              setSelectedKeys([]);
+            }),
             {
               key: 'refresh',
               label: P.REFRESH,
