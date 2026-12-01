@@ -27,6 +27,10 @@ Run `check-all` after every change set and `check-all-and-build` before handing 
 
 The build scripts regenerate the tracked `public/licenses.json` from the installed runtime dependencies, so expect it in the diff only when dependencies changed. `dist/` is build output and is git-ignored.
 
+## Cognitive complexity
+
+No repo check measures S3776, so measure what Sonar will: eslint-plugin-sonarjs's `cognitive-complexity` rule, installed in a scratch folder and run with a scratch flat config (`eslint --no-config-lookup -c <config>`, `settings: { sonarRuntime: true }` to list every increment), never as a dependency or in `eslint.config.mjs`. It scores each function on its own: a callback, a `useMemo` body or a hook inside a component counts apart, so a component's score is the ternaries, `&&` and `||` runs and `if`s in its render. Before picking what to move out, read which of those branches `coverage/lcov.info` already hits, because every moved line is a patch line (AGENTS.md → Testing) and a branch no test reaches needs a test first.
+
 ## What the checks don't cover
 
 - Rendering, colors, sizes and layout: follow the `visual-and-layout-changes` skill and ask the user for a screenshot of the result.

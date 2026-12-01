@@ -22,6 +22,13 @@ Goal: a list page that behaves like the existing ones, with client-side sorting 
 - The toolbar count takes `countSuffix: { one, other }` with both strings in the feature's constants; `compactWidth` thresholds are compared against the toolbar row's measured width, so set them from measured need.
 - Icon-only row actions: see `ApplicationSnapshotRow.tsx` and the triage buttons in `InsightDetailsPanel.tsx` (`type="text"`, `ROW_ICON_BUTTON_SIZE` square, muted color, `Tooltip` and `aria-label`).
 
+## Clickable rows and cards
+
+- A row or card that opens something on click and holds other controls (a menu, a link, a checkbox) takes its keyboard path from `ClickTargetButton` (`src/components/display/buttons/`), its first child: a native button over the row, named after it, that lets the pointer through, so its click from Enter or Space bubbles to the row's own `onClick`. The row stays a `div` with `role="none"`, no `onKeyDown` and `position: relative`, and `CLICK_TARGET_INSET` covers its border so the ring traces its edge (the app, plan and notification rows, `DashboardRow`). Never `role="button"` with `tabIndex` (S6819), and never a `<button>` around the row, which can't hold other controls.
+- A control inside such a row stops only the click (`onClick={(e) => e.stopPropagation()}`), never the keydown: Enter and Space reach it as a click anyway, and a keydown stopper also keeps the key from document and window listeners, which kept the notification panel's Escape and the sidebar shortcut from working there.
+- A status dot beside a named control is `aria-hidden`, and what it means joins that control's name (`NOTIFICATIONS_TEXTS.UNREAD_LABEL`), not a `span` with `role="img"` (S6819 asks for an `<img>`).
+- Test each converted row with Enter and Space on its button (`Dashboard.test.tsx`, `GlobalView.test.tsx`, `ProtectionPlanCard.test.tsx`, `NotificationBell.test.tsx`), and one of its inner controls with Enter, which must not open the row.
+
 ## Before you finish, check
 
 - No request sends sort or group params; header clicks only change client-side state.
@@ -30,4 +37,5 @@ Goal: a list page that behaves like the existing ones, with client-side sorting 
 - Counts read correctly for 1 and for many.
 - User ids are shown as usernames (`useUsernamesByIds`).
 - Rarely used or irreversible actions sit in the "More" overflow, and a mode's exit stays inline.
+- A clickable row or card opens with a click, Enter and Space, and its focus ring shows in both themes.
 - `npm run check-all` passes; ask the user for a screenshot to confirm widths and wrapping.
